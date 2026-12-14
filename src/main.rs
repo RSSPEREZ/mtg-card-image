@@ -199,10 +199,6 @@ fn executar(args: Args) -> Result<u8, String> {
         println!("{}", alvo.display());
         geradas += 1;
     }
-    eprintln!(
-        "{geradas} imagens em {} (cache: {})",
-        dir.display(),
-        cliente.acertos_cache()
-    );
+    eprintln!("{geradas} imagens em {}", dir.display());
     Ok(if faltaram { 1 } else { 0 })
 }
