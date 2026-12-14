@@ -1,0 +1,4 @@
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0192"
+ignoreUntil = 2027-06-14
+reason = "unmaintained, sem vulnerabilidade conhecida; ttf-parser só lê a fonte Inter embutida no binário (nunca fonte externa); reavaliar até 2027-06-14 ou migrar para skrifa"

@@ -31,7 +31,7 @@ jobs:
       - name: cargo-audit
         run: |
           cargo install --locked cargo-audit --version 0.23.0
-          cargo audit --deny warnings
+          cargo audit --deny warnings --ignore RUSTSEC-2026-0192
 
   cargo-deny:
     runs-on: ubuntu-latest
@@ -62,7 +62,7 @@ jobs:
           curl -sSfL -o osv-scanner https://github.com/google/osv-scanner/releases/download/v2.7.1/osv-scanner_linux_amd64
           echo "fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8  osv-scanner" | sha256sum -c -
           chmod +x osv-scanner
-          ./osv-scanner scan source --lockfile Cargo.lock
+          ./osv-scanner scan source --config=osv-scanner.toml --lockfile=Cargo.lock
 
   semgrep:
     runs-on: ubuntu-latest
@@ -83,6 +83,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
+      actions: read
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

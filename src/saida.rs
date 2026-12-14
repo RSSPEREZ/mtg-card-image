@@ -35,38 +35,37 @@ pub fn gravar_atomico(alvo: &Path, dados: &[u8]) -> Result<(), String> {
 mod testes {
     use super::*;
 
-    fn dir(nome: &str) -> std::path::PathBuf {
-        let p = std::env::temp_dir().join(format!("mtg-saida-{}-{nome}", std::process::id()));
-        let _ = fs::remove_dir_all(&p);
-        fs::create_dir_all(&p).unwrap();
-        p
+    fn dir(nome: &str) -> tempfile::TempDir {
+        let d = tempfile::Builder::new()
+            .prefix(&format!("mtg-saida-{nome}-"))
+            .tempdir()
+            .unwrap();
+        d
     }
 
     #[test]
     fn grava_e_sobrescreve() {
         let d = dir("basico");
-        let alvo = d.join("01_a_b.jpg");
+        let alvo = d.path().join("01_a_b.jpg");
         gravar_atomico(&alvo, b"um").unwrap();
         gravar_atomico(&alvo, b"dois").unwrap();
         assert_eq!(fs::read(&alvo).unwrap(), b"dois");
-        assert!(!d.join(".01_a_b.jpg.tmp").exists());
-        let _ = fs::remove_dir_all(&d);
+        assert!(!d.path().join(".01_a_b.jpg.tmp").exists());
     }
 
     #[cfg(unix)]
     #[test]
     fn temporario_symlink_nao_e_seguido() {
         let d = dir("symlink");
-        let fora = d.join("fora.txt");
+        let fora = d.path().join("fora.txt");
         fs::write(&fora, b"intacto").unwrap();
-        let alvo = d.join("01_a_b.jpg");
-        std::os::unix::fs::symlink(&fora, d.join(".01_a_b.jpg.tmp")).unwrap();
+        let alvo = d.path().join("01_a_b.jpg");
+        std::os::unix::fs::symlink(&fora, d.path().join(".01_a_b.jpg.tmp")).unwrap();
         gravar_atomico(&alvo, b"jpeg").unwrap();
         assert_eq!(fs::read(&fora).unwrap(), b"intacto");
         let m = fs::symlink_metadata(&alvo).unwrap();
         assert!(m.is_file() && !m.file_type().is_symlink());
         assert_eq!(fs::read(&alvo).unwrap(), b"jpeg");
-        assert!(fs::symlink_metadata(d.join(".01_a_b.jpg.tmp")).is_err());
-        let _ = fs::remove_dir_all(&d);
+        assert!(fs::symlink_metadata(d.path().join(".01_a_b.jpg.tmp")).is_err());
     }
 }
