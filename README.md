@@ -1,0 +1,64 @@
+# mtg-card-image
+
+CLI que lê uma lista de cartas de Magic em `.txt` e gera uma imagem JPG (1600x950) por carta: título da lista, arte da carta, nome, tipo, custo, texto e P/T. Dados e imagens vêm da API do Scryfall.
+
+## Formato do .txt
+
+A 1ª linha útil é o título da lista; as demais, uma carta por linha. Linhas em branco são ignoradas. Quantidade na frente (`4 Lightning Bolt`) é aceita nas cartas, nunca no título. Edição e número seguem o parser de `src/lista.rs`.
+
+```
+Teste Premodern
+Lightning Bolt
+Goblin Lackey
+Counterspell
+```
+
+Limites: arquivo de até 256 KiB, 2000 linhas, 300 cartas únicas.
+
+## Uso
+
+```
+mtg-card-image <ARQUIVO.txt> [--saida DIR] [--sobrescrever] [--sem-cache]
+```
+
+- Saída padrão: `$XDG_DOWNLOAD_DIR/<título>` ou `$HOME/Downloads/<título>`. Com `--saida DIR`, as imagens vão direto em `DIR`.
+- Arquivos: `NN_<nome-da-carta>.jpg` (JPEG, qualidade 90).
+- Arquivo já existente é erro, a menos que use `--sobrescrever`; a checagem acontece antes de qualquer acesso à rede. Diretório ou arquivo de saída que seja link simbólico é recusado.
+- stdout: só os caminhos gerados, um por linha. stderr: resumo por carta e total.
+
+## Códigos de saída
+
+| Código | Significado |
+|---|---|
+| 0 | tudo certo |
+| 1 | alguma carta não foi encontrada (as demais foram geradas) |
+| 2 | erro fatal: arquivo, lista inválida, saída, rede |
+
+## Edição e idioma
+
+O texto sai em português quando existe uma impressão da carta em PT; senão, em inglês (o resumo avisa). A edição segue o que a lista indica (edição e número), quando indicada. Nome com erro de digitação pode ser corrigido pelo Scryfall (o resumo mostra `corrigida de "..."`).
+
+## Cache
+
+Respostas e imagens ficam em `$XDG_CACHE_HOME/mtg-card-image` ou `~/.cache/mtg-card-image`. `--sem-cache` ignora esse diretório. O cliente espera 100 ms entre requisições e só fala com `api.scryfall.com` e `cards.scryfall.io`.
+
+## Build
+
+O projeto usa `rustls` com `ring` para TLS:
+
+```
+. ~/.cargo/env
+cargo build --release
+```
+
+`bash scripts/verify.sh` faz tudo (fmt, clippy, testes, audit/deny se instalados e E2E). O E2E usa a rede real; com `MTG_VERIFY_OFFLINE=1` ele é pulado.
+
+## Segurança
+
+O CI roda formatação, `clippy -D warnings`, testes, `cargo audit`, `cargo deny`, osv-scanner, Semgrep e CodeQL; há alvos de fuzz em `fuzz/` (parser, custo, nome de arquivo, quebra de texto). O código proíbe `unsafe`. Relato de vulnerabilidades: [SECURITY.md](SECURITY.md).
+
+## Avisos
+
+Conteúdo de fã não oficial, permitido pela Fan Content Policy. Não aprovado/endossado pela Wizards. Partes dos materiais usados são propriedade da Wizards of the Coast. ©Wizards of the Coast LLC.
+
+Imagens e dados: [Scryfall](https://scryfall.com).
