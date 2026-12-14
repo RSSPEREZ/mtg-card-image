@@ -25,6 +25,8 @@ pub struct Entrada {
     pub linhas: Vec<usize>,
 }
 
+type Chave = (usize, String, Option<String>, Option<String>);
+
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum ErroLista {
     #[error("texto grande demais: {veio} bytes (limite {limite})")]
@@ -83,11 +85,19 @@ fn tirar_quantidade(s: &str) -> Option<&str> {
     }
 }
 
+/// Comentário: linha iniciada por `//` ou trecho final após ` #`. `//` no meio é nome de carta dupla.
 fn sem_comentario(linha: &str) -> &str {
-    match linha.find("//") {
-        Some(i) => &linha[..i],
-        None => linha,
+    if linha.starts_with("//") {
+        return "";
     }
+    let mut anterior_espaco = false;
+    for (i, c) in linha.char_indices() {
+        if c == '#' && anterior_espaco {
+            return &linha[..i];
+        }
+        anterior_espaco = c.is_whitespace();
+    }
+    linha
 }
 
 fn comeca_com_ci(s: &str, prefixo: &str) -> bool {
@@ -167,7 +177,7 @@ pub fn parse(texto: &str) -> Result<Lista, ErroLista> {
     }
 
     let mut cartas: Vec<Entrada> = Vec::new();
-    let mut indice: HashMap<(usize, String), usize> = HashMap::new();
+    let mut indice: HashMap<Chave, usize> = HashMap::new();
     let mut topico: Option<(String, usize)> = None;
     let mut topicos = 0usize;
     let mut cartas_no_topico = 0usize;
@@ -175,10 +185,15 @@ pub fn parse(texto: &str) -> Result<Lista, ErroLista> {
         let numero = i + 1;
         let linha = bruta.trim_start_matches('\u{FEFF}').trim();
         let mut l = sem_comentario(linha).trim();
+        let mut sb = false;
         if l.is_empty() || l.starts_with('#') {
             continue;
         }
-        if let Some(t) = texto_do_topico(l) {
+        if comeca_com_ci(l, "sb:") && !l[3..].trim().is_empty() {
+            l = l[3..].trim();
+            sb = true;
+        }
+        if let Some(t) = texto_do_topico(l).filter(|_| !sb) {
             if let Some((nome, n)) = &topico {
                 if cartas_no_topico == 0 {
                     return Err(ErroLista::TopicoSemCarta {
@@ -191,9 +206,6 @@ pub fn parse(texto: &str) -> Result<Lista, ErroLista> {
             topicos += 1;
             cartas_no_topico = 0;
             continue;
-        }
-        if comeca_com_ci(l, "sb:") {
-            l = l[3..].trim();
         }
         if let Some(resto) = tirar_quantidade(l) {
             l = resto;
@@ -219,7 +231,7 @@ pub fn parse(texto: &str) -> Result<Lista, ErroLista> {
                 limite: MAX_NOME,
             });
         }
-        let chave = (topicos, nome.to_lowercase());
+        let chave = (topicos, nome.to_lowercase(), set.clone(), num.clone());
         if let Some(&i) = indice.get(&chave) {
             cartas[i].linhas.push(numero);
             cartas_no_topico += 1;
@@ -263,6 +275,10 @@ fn ascii_de(c: char) -> Option<&'static str> {
         'ó' | 'ò' | 'ô' | 'õ' | 'ö' => "o",
         'ú' | 'ù' | 'û' | 'ü' => "u",
         'ç' => "c",
+        'æ' => "ae",
+        'ß' => "ss",
+        'œ' => "oe",
+        'ø' => "o",
         'ñ' => "n",
         _ => return None,
     })
@@ -371,8 +387,37 @@ mod testes {
 
     #[test]
     fn prefixo_sb_ainda_e_ignorado_e_comentarios_e_vazias() {
-        let l = ok("T:\n// c\n# c\n\nSB: 2 Pyroblast\n4 Bolt // fim\n");
+        let l = ok("T:\n// c\n# c\n\nSB: 2 Pyroblast\n4 Bolt # fim\n");
         assert_eq!(topicos(&l), [("T", "Pyroblast"), ("T", "Bolt")]);
+    }
+
+    #[test]
+    fn carta_dupla_mantem_as_barras() {
+        let l = ok("T:\nFire // Ice\n2 Fire // Ice (MMA) 1 # nota\n// comentário\n  // outro\n");
+        assert_eq!(topicos(&l), [("T", "Fire // Ice"), ("T", "Fire // Ice")]);
+        assert_eq!(l.cartas[1].set.as_deref(), Some("mma"));
+        assert_eq!(nome_arquivo("Fire // Ice").unwrap(), "fire_ice");
+    }
+
+    #[test]
+    fn sb_com_dois_pontos_e_carta_e_sb_sozinho_nao_quebra() {
+        let l = ok("T:\nSB: Foo:\nsb: 2 Pyroblast\n");
+        assert_eq!(topicos(&l), [("T", "Foo:"), ("T", "Pyroblast")]);
+    }
+
+    #[test]
+    fn edicoes_diferentes_sao_entradas_separadas() {
+        let l = ok("T:\nBolt (LEA) 161\nBolt (2ED) 1\nbolt (lea) 161\nBolt\n");
+        assert_eq!(l.cartas.len(), 3);
+        assert_eq!(l.cartas[0].linhas, vec![2, 4]);
+        assert_eq!(l.cartas[1].set.as_deref(), Some("2ed"));
+        assert_eq!(l.cartas[2].set, None);
+    }
+
+    #[test]
+    fn ligaduras_em_nome_arquivo() {
+        assert_eq!(nome_arquivo("Æther Vial").unwrap(), "aether_vial");
+        assert_eq!(nome_arquivo("Straße Œuvre Ø").unwrap(), "strasse_oeuvre_o");
     }
 
     #[test]

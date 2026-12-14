@@ -34,7 +34,7 @@ echo "E2E: saída em $tmp"
 
 cargo run -q --release -- exemplos/exemplo.txt --saida "$tmp" --sobrescrever
 n=$(find "$tmp" -maxdepth 1 -name '*.jpg' | wc -l)
-[ "$n" -eq 4 ] || { echo "E2E: esperava 4 imagens, saíram $n" >&2; exit 1; }
+[ "$n" -eq 5 ] || { echo "E2E: esperava 5 imagens, saíram $n" >&2; exit 1; }
 
 for f in "$tmp"/*.jpg; do
   python3 - "$f" <<'PY'

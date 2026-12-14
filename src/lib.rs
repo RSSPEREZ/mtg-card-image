@@ -4,4 +4,5 @@
 pub mod custo;
 pub mod lista;
 pub mod render;
+pub mod saida;
 pub mod scryfall;

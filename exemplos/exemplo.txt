@@ -5,3 +5,4 @@ Goblin Lackey
 FLEX SLOTS:
 Counterspell
 Altar of Dementia
+Fire // Ice

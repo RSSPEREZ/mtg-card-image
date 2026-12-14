@@ -4,7 +4,7 @@ CLI que lê uma lista de cartas de Magic em `.txt` e gera uma imagem JPG (1600x9
 
 ## Formato do .txt
 
-Uma linha terminada em `:` abre um tópico (`BASE:`, `FLEX SLOTS:`); as linhas seguintes são as cartas, uma por linha, e o tópico vira o título de cada imagem. Toda carta precisa estar sob um tópico, e todo tópico precisa de ao menos uma carta. `Sideboard` (com ou sem `:`) é um tópico comum. Linhas em branco, `# ...` e `// ...` são ignoradas. Quantidade na frente (`4 Lightning Bolt`) é aceita nas cartas; uma linha que começa com quantidade e termina em `:` é carta, não tópico. Repetida no mesmo tópico vira uma imagem; a mesma carta em tópicos diferentes gera uma imagem por tópico. Edição e número seguem o parser de `src/lista.rs`.
+Uma linha terminada em `:` abre um tópico (`BASE:`, `FLEX SLOTS:`); as linhas seguintes são as cartas, uma por linha, e o tópico vira o título de cada imagem. Toda carta precisa estar sob um tópico, e todo tópico precisa de ao menos uma carta. `Sideboard` (com ou sem `:`) é um tópico comum. Linhas em branco são ignoradas, assim como comentários: uma linha que começa com `#` ou `//`, e o trecho final depois de ` #` (espaço antes do `#`). Um `//` no meio da linha faz parte do nome (`Fire // Ice`, carta dupla). O prefixo `SB:` é ignorado: `SB: 2 Pyroblast` é uma carta. Edições diferentes da mesma carta (`Bolt (LEA) 161` e `Bolt (2ED) 1`) geram imagens separadas. Quantidade na frente (`4 Lightning Bolt`) é aceita nas cartas; uma linha que começa com quantidade e termina em `:` é carta, não tópico. Repetida no mesmo tópico vira uma imagem; a mesma carta em tópicos diferentes gera uma imagem por tópico. Edição e número seguem o parser de `src/lista.rs`.
 
 ```
 BASE:

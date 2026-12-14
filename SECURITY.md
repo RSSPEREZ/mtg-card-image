@@ -20,4 +20,5 @@ reservado ao dono do repositório, sem detalhes técnicos. Não publique exploit
 - Semgrep (`p/rust`, `p/secrets`) e CodeQL para Rust.
 - `gitleaks` sobre todo o histórico.
 - `actionlint` e `zizmor` nos workflows; todas as actions fixadas por SHA.
+- Ferramentas instaladas no CI com versão exata (`cargo install --locked --version`, `pip install ==`) e binários baixados com SHA-256 conferido.
 - Fuzzing semanal do parser; relatório do `cargo geiger` e SBOM CycloneDX como artefatos.

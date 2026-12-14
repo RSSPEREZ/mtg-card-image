@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 
-use std::fs::{self, File, OpenOptions};
-use std::io::{Read, Write};
+use std::fs::{self, File};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -9,6 +9,7 @@ use clap::Parser;
 use image::codecs::jpeg::JpegEncoder;
 use mtg_card_image::lista::{self, nome_arquivo, Lista, MAX_BYTES};
 use mtg_card_image::render;
+use mtg_card_image::saida::gravar_atomico;
 use mtg_card_image::scryfall::{cache_padrao, Cliente, Config, ErroCarta, Idioma, TransporteUreq};
 
 /// Gera uma imagem por carta de Magic a partir de uma lista .txt.
@@ -83,13 +84,17 @@ fn e_symlink(p: &Path) -> bool {
         .unwrap_or(false)
 }
 
-fn preparar_saida(dir: &Path) -> Result<(), String> {
+fn conferir_saida(dir: &Path) -> Result<(), String> {
     if e_symlink(dir) {
         return Err(format!(
             "o diretório de saída é um link simbólico: {}",
             dir.display()
         ));
     }
+    Ok(())
+}
+
+fn criar_saida(dir: &Path) -> Result<(), String> {
     fs::create_dir_all(dir)
         .map_err(|e| format!("não foi possível criar {}: {e}", dir.display()))?;
     if !dir.is_dir() {
@@ -117,28 +122,6 @@ fn conferir_alvo(alvo: &Path, sobrescrever: bool) -> Result<(), String> {
     }
 }
 
-fn gravar_atomico(alvo: &Path, jpeg: &[u8]) -> Result<(), String> {
-    let nome = alvo
-        .file_name()
-        .and_then(|n| n.to_str())
-        .ok_or("nome de saída inválido")?;
-    let tmp = alvo.with_file_name(format!(".{nome}.tmp"));
-    let escrever = || -> std::io::Result<()> {
-        let mut f = OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .open(&tmp)?;
-        f.write_all(jpeg)?;
-        f.sync_all()?;
-        fs::rename(&tmp, alvo)
-    };
-    escrever().map_err(|e| {
-        let _ = fs::remove_file(&tmp);
-        format!("não foi possível gravar {}: {e}", alvo.display())
-    })
-}
-
 fn codificar(img: &image::RgbImage) -> Result<Vec<u8>, String> {
     let mut buf = Vec::new();
     JpegEncoder::new_with_quality(&mut buf, 90)
@@ -153,15 +136,13 @@ fn executar(args: Args) -> Result<u8, String> {
         Some(d) => d,
         None => dir_padrao(&args.arquivo)?,
     };
-    preparar_saida(&dir)?;
+    conferir_saida(&dir)?;
 
     let largura = if lista.cartas.len() > 99 { 3 } else { 2 };
     let mut alvos = Vec::new();
     for (i, e) in lista.cartas.iter().enumerate() {
-        let nome = nome_arquivo(&e.nome)
-            .map_err(|err| format!("nome de carta inutilizável ({}): {err}", e.nome))?;
-        let topico = nome_arquivo(&e.topico)
-            .map_err(|err| format!("tópico inutilizável ({}): {err}", e.topico))?;
+        let nome = nome_arquivo(&e.nome).unwrap_or_else(|_| "carta".to_string());
+        let topico = nome_arquivo(&e.topico).unwrap_or_else(|_| "topico".to_string());
         let prefixo = format!("{:0largura$}_{topico}_", i + 1);
         let mut nome = nome;
         let sobra = MAX_NOME_ARQUIVO.saturating_sub(prefixo.len() + ".jpg".len());
@@ -171,6 +152,7 @@ fn executar(args: Args) -> Result<u8, String> {
         conferir_alvo(&alvo, args.sobrescrever)?;
         alvos.push(alvo);
     }
+    criar_saida(&dir)?;
 
     let config = Config {
         cache: if args.sem_cache { None } else { cache_padrao() },
