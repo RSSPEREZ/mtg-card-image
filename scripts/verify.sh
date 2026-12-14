@@ -14,7 +14,7 @@ cargo test
 for ferramenta in audit deny; do
   if command -v "cargo-$ferramenta" >/dev/null 2>&1; then
     if [ "$ferramenta" = audit ]; then
-      cargo audit --deny warnings
+      cargo audit --deny warnings --ignore RUSTSEC-2026-0192
     else
       cargo deny check
     fi

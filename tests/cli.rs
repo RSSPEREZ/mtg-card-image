@@ -4,20 +4,15 @@ use std::fs;
 use std::path::PathBuf;
 use std::process::{Command, Output};
 
-struct Tmp(PathBuf);
+struct Tmp(PathBuf, #[allow(dead_code)] tempfile::TempDir);
 
 impl Tmp {
     fn novo(nome: &str) -> Self {
-        let p = std::env::temp_dir().join(format!("mtg-cli-{}-{nome}", std::process::id()));
-        let _ = fs::remove_dir_all(&p);
-        fs::create_dir_all(&p).unwrap();
-        Tmp(p)
-    }
-}
-
-impl Drop for Tmp {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
+        let d = tempfile::Builder::new()
+            .prefix(&format!("mtg-cli-{nome}-"))
+            .tempdir()
+            .unwrap();
+        Tmp(d.path().to_path_buf(), d)
     }
 }
 

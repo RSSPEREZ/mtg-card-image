@@ -19,6 +19,7 @@ webpki-roots = "1"
 
 [dev-dependencies]
 proptest = "1"
+tempfile = "3"
 
 [lints.rust]
 unsafe_code = "forbid"

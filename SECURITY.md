@@ -22,3 +22,7 @@ reservado ao dono do repositório, sem detalhes técnicos. Não publique exploit
 - `actionlint` e `zizmor` nos workflows; todas as actions fixadas por SHA.
 - Ferramentas instaladas no CI com versão exata (`cargo install --locked --version`, `pip install ==`) e binários baixados com SHA-256 conferido.
 - Fuzzing semanal do parser; relatório do `cargo geiger` e SBOM CycloneDX como artefatos.
+
+## Exceções
+
+- RUSTSEC-2026-0192 (ttf-parser, via ab_glyph): unmaintained, sem vulnerabilidade conhecida; ttf-parser só lê a fonte Inter embutida no binário (nunca fonte externa); reavaliar até 2027-06-14 ou migrar para skrifa. Ignorada em `cargo audit`, `cargo deny` e `osv-scanner` (`osv-scanner.toml`).

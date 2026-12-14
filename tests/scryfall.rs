@@ -5,7 +5,6 @@ use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 use mtg_card_image::lista::Entrada;
 use mtg_card_image::scryfall::{
@@ -383,28 +382,15 @@ fn cache_de_imagem_com_lixo_e_apagado_e_baixa_de_novo() {
     assert_eq!(std::fs::read(&arq).unwrap(), img);
 }
 
-static SEQ: AtomicUsize = AtomicUsize::new(0);
-
-struct Temp(PathBuf);
+struct Temp(PathBuf, #[allow(dead_code)] tempfile::TempDir);
 
 impl Temp {
     fn novo() -> Self {
-        let n = SEQ.fetch_add(1, Ordering::SeqCst);
-        let t = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| d.as_nanos());
-        let p = std::env::temp_dir().join(format!(
-            "mtg-card-image-teste-{}-{t}-{n}",
-            std::process::id()
-        ));
-        std::fs::create_dir_all(&p).unwrap();
-        Temp(p)
-    }
-}
-
-impl Drop for Temp {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+        let d = tempfile::Builder::new()
+            .prefix("mtg-card-image-teste-")
+            .tempdir()
+            .unwrap();
+        Temp(d.path().to_path_buf(), d)
     }
 }
 
