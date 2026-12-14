@@ -19,6 +19,7 @@ pub const HOST_IMAGEM: &str = "cards.scryfall.io";
 pub const LIMITE_JSON: usize = 2 * 1024 * 1024;
 pub const LIMITE_IMAGEM: usize = 8 * 1024 * 1024;
 const TENTATIVAS: u32 = 3;
+const MAX_LADO: u32 = 4096;
 const RETRY_AFTER_MAX: Duration = Duration::from_secs(10);
 
 #[derive(Debug, Clone)]
@@ -298,9 +299,58 @@ impl CartaJson {
             .and_then(|i| nao_vazio(&i.large))
     }
 
-    fn tem_texto_impresso(&self) -> bool {
+    /// Campo de texto da base; se vazio, junta o das faces (cartas split/flip).
+    fn campo(&self, campo: fn(&CartaJson) -> &Option<String>, separador: &str) -> String {
         let b = self.base();
-        nao_vazio(&b.printed_text).is_some() || nao_vazio(&b.printed_type_line).is_some()
+        if let Some(t) = nao_vazio(campo(b)) {
+            return t.to_string();
+        }
+        let varias = b.card_faces.len() > 1;
+        b.card_faces
+            .iter()
+            .filter_map(|f| {
+                let t = nao_vazio(campo(f))?;
+                Some(if varias && separador == "\n\n" {
+                    format!("{}: {t}", f.name)
+                } else {
+                    t.to_string()
+                })
+            })
+            .collect::<Vec<_>>()
+            .join(separador)
+    }
+
+    fn texto_oracle(&self) -> String {
+        self.campo(|c| &c.oracle_text, "\n\n")
+    }
+
+    fn texto_impresso(&self) -> String {
+        self.campo(|c| &c.printed_text, "\n\n")
+    }
+
+    fn tipo_oracle(&self) -> String {
+        self.campo(|c| &c.type_line, " // ")
+    }
+
+    fn tipo_impresso(&self) -> String {
+        self.campo(|c| &c.printed_type_line, " // ")
+    }
+
+    fn forca(&self) -> Option<String> {
+        let b = self.base();
+        let f0 = b.card_faces.first();
+        let pega = |c: fn(&CartaJson) -> &Option<String>| {
+            nao_vazio(c(b)).or_else(|| f0.and_then(|f| nao_vazio(c(f))))
+        };
+        Some(format!(
+            "{}/{}",
+            pega(|c| &c.power)?,
+            pega(|c| &c.toughness)?
+        ))
+    }
+
+    fn tem_texto_impresso(&self) -> bool {
+        !self.texto_impresso().is_empty()
     }
 }
 
@@ -511,28 +561,22 @@ impl<T: Transporte> Cliente<T> {
             .imagem()
             .ok_or_else(|| ErroCarta::Dados(format!("{} sem image_uris.large", base.name)))?
             .to_string();
-        let (tipo, texto, idioma) = match pt_json.as_ref().map(CartaJson::base) {
-            Some(p) => (
-                nao_vazio(&p.printed_type_line)
-                    .or_else(|| nao_vazio(&base.type_line))
-                    .unwrap_or("")
-                    .to_string(),
-                nao_vazio(&p.printed_text)
-                    .or_else(|| nao_vazio(&base.oracle_text))
-                    .unwrap_or("")
-                    .to_string(),
-                Idioma::Pt,
-            ),
+        let (tipo, texto, idioma) = match pt_json.as_ref() {
+            Some(p) => {
+                let tipo = Some(p.tipo_impresso()).filter(|t| !t.is_empty());
+                (
+                    tipo.unwrap_or_else(|| escolhida.tipo_oracle()),
+                    p.texto_impresso(),
+                    Idioma::Pt,
+                )
+            }
             None => (
-                nao_vazio(&base.type_line).unwrap_or("").to_string(),
-                nao_vazio(&base.oracle_text).unwrap_or("").to_string(),
+                escolhida.tipo_oracle(),
+                escolhida.texto_oracle(),
                 Idioma::En,
             ),
         };
-        let pt = match (nao_vazio(&base.power), nao_vazio(&base.toughness)) {
-            (Some(p), Some(t)) => Some(format!("{p}/{t}")),
-            _ => None,
-        };
+        let pt = escolhida.forca();
         Ok(Carta {
             nome: base.name.clone(),
             tipo,
@@ -550,13 +594,45 @@ impl<T: Transporte> Cliente<T> {
     pub fn imagem(&self, c: &Carta) -> Result<Vec<u8>, ErroCarta> {
         validar_url(&c.url_imagem, HOST_IMAGEM)?;
         if let Some(b) = self.ler_cache(&c.url_imagem, Dir::Img, LIMITE_IMAGEM) {
-            self.acertos.set(self.acertos.get() + 1);
-            return Ok(b);
+            if imagem_valida(&b) {
+                self.acertos.set(self.acertos.get() + 1);
+                return Ok(b);
+            }
+            if let Some(p) = self.caminho_cache(&c.url_imagem, Dir::Img) {
+                let _ = fs::remove_file(p);
+            }
         }
         let corpo = self.baixar(&c.url_imagem, HOST_IMAGEM, LIMITE_IMAGEM)?;
+        if !imagem_valida(&corpo) {
+            return Err(ErroCarta::Dados(format!(
+                "a resposta não é uma imagem JPEG/PNG válida: {}",
+                c.url_imagem
+            )));
+        }
         self.gravar_cache(&c.url_imagem, Dir::Img, &corpo);
         Ok(corpo)
     }
+}
+
+/// Confere só o cabeçalho: formato JPEG/PNG e dimensões de até 4096 px.
+fn imagem_valida(dados: &[u8]) -> bool {
+    let mut limites = image::Limits::default();
+    limites.max_image_width = Some(MAX_LADO);
+    limites.max_image_height = Some(MAX_LADO);
+    let Ok(mut leitor) = image::ImageReader::new(std::io::Cursor::new(dados)).with_guessed_format()
+    else {
+        return false;
+    };
+    leitor.limits(limites);
+    if !matches!(
+        leitor.format(),
+        Some(image::ImageFormat::Jpeg | image::ImageFormat::Png)
+    ) {
+        return false;
+    }
+    leitor
+        .into_dimensions()
+        .is_ok_and(|(w, h)| w > 0 && h > 0 && w <= MAX_LADO && h <= MAX_LADO)
 }
 
 fn remover_se_existe(p: &Path) -> std::io::Result<()> {

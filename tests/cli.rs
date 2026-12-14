@@ -124,3 +124,20 @@ fn arquivo_alvo_symlink_sai_com_2_mesmo_com_sobrescrever() {
     assert_eq!(o.status.code(), Some(2));
     assert!(stderr(&o).contains("link simbólico"), "{}", stderr(&o));
 }
+
+#[test]
+fn topico_so_com_emoji_usa_topico_no_nome_do_arquivo() {
+    let t = Tmp::novo("emoji");
+    let f = t.0.join("l.txt");
+    fs::write(&f, "🔥:\nÆther Vial\n").unwrap();
+    let saida = t.0.join("saida");
+    fs::create_dir_all(&saida).unwrap();
+    fs::write(saida.join("01_topico_aether_vial.jpg"), b"antigo").unwrap();
+    let o = rodar(&[f.as_os_str(), "--saida".as_ref(), saida.as_os_str()], &t);
+    assert_eq!(o.status.code(), Some(2));
+    assert!(
+        stderr(&o).contains("01_topico_aether_vial.jpg"),
+        "{}",
+        stderr(&o)
+    );
+}

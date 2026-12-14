@@ -284,12 +284,103 @@ fn corpo_acima_do_limite_e_erro() {
     );
 }
 
+fn png(w: u32, h: u32) -> Vec<u8> {
+    let mut buf = std::io::Cursor::new(Vec::new());
+    image::RgbImage::new(w, h)
+        .write_to(&mut buf, image::ImageFormat::Png)
+        .unwrap();
+    buf.into_inner()
+}
+
 #[test]
 fn imagem_baixa_do_host_de_imagens() {
-    let f = falso_bolt().rota("cards.scryfall.io/", vec![(200, vec![0xFF, 0xD8, 1, 2])]);
+    let img = png(4, 4);
+    let f = falso_bolt().rota("cards.scryfall.io/", vec![(200, img.clone())]);
     let cli = cliente(&f);
     let c = cli.carta(&entrada("Lightning Bolt")).unwrap();
-    assert_eq!(cli.imagem(&c).unwrap(), vec![0xFF, 0xD8, 1, 2]);
+    assert_eq!(cli.imagem(&c).unwrap(), img);
+}
+
+#[test]
+fn carta_split_junta_texto_das_duas_faces() {
+    let f = Falso::default().ok("/cards/named?exact=Fire%20%2F%2F%20Ice", "fire_ice.json");
+    let c = cliente(&f).carta(&entrada("Fire // Ice")).unwrap();
+    assert_eq!(c.nome, "Fire // Ice");
+    assert_eq!(c.tipo, "Instant // Instant");
+    assert_eq!(c.custo, "1R // 1U");
+    assert_eq!(
+        c.texto,
+        "Fire: Fire deals 2 damage divided as you choose among one or two targets.\n\nIce: Tap target permanent.\nDraw a card."
+    );
+    assert_eq!(c.pt, None);
+    assert_eq!(c.idioma, Idioma::En);
+}
+
+#[test]
+fn carta_split_em_portugues_usa_printed_text_das_faces() {
+    let f = Falso::default()
+        .ok("/cards/named?exact=Fire%20%2F%2F%20Ice", "fire_ice.json")
+        .ok("lang%3Apt", "fire_ice_pt.json");
+    let c = cliente(&f).carta(&entrada("Fire // Ice")).unwrap();
+    assert_eq!(c.idioma, Idioma::Pt);
+    assert_eq!(c.tipo, "Mágica Instantânea // Mágica Instantânea");
+    assert!(c.texto.contains("Fire: Fogo causa 2 pontos"), "{}", c.texto);
+    assert!(
+        c.texto.contains("\n\nIce: Vire um permanente"),
+        "{}",
+        c.texto
+    );
+}
+
+#[test]
+fn so_tipo_em_portugues_fica_tudo_em_ingles() {
+    let f = Falso::default()
+        .ok(BOLT_EXATO, "bolt.json")
+        .ok("lang%3Apt", "bolt_pt_so_tipo.json");
+    let c = cliente(&f).carta(&entrada("Lightning Bolt")).unwrap();
+    assert_eq!(c.idioma, Idioma::En);
+    assert_eq!(c.tipo, "Instant");
+    assert_eq!(c.texto, "Lightning Bolt deals 3 damage to any target.");
+}
+
+#[test]
+fn resposta_200_que_nao_e_imagem_vira_erro_e_nao_entra_no_cache() {
+    let t = Temp::novo();
+    let f = falso_bolt().rota(
+        "cards.scryfall.io/",
+        vec![(200, b"<html>oops</html>".to_vec())],
+    );
+    let cli = Cliente::novo(f.clone(), config_cache(&t));
+    let c = cli.carta(&entrada("Lightning Bolt")).unwrap();
+    let e = cli.imagem(&c).unwrap_err();
+    assert!(matches!(e, ErroCarta::Dados(_)), "{e}");
+    let n = std::fs::read_dir(t.0.join("cache/img")).map_or(0, Iterator::count);
+    assert_eq!(n, 0);
+}
+
+#[test]
+fn imagem_acima_de_4096_px_e_recusada() {
+    let f = falso_bolt().rota("cards.scryfall.io/", vec![(200, png(4097, 1))]);
+    let cli = cliente(&f);
+    let c = cli.carta(&entrada("Lightning Bolt")).unwrap();
+    assert!(matches!(cli.imagem(&c), Err(ErroCarta::Dados(_))));
+}
+
+#[test]
+fn cache_de_imagem_com_lixo_e_apagado_e_baixa_de_novo() {
+    let t = Temp::novo();
+    let img = png(3, 3);
+    let f = falso_bolt().rota("cards.scryfall.io/", vec![(200, img.clone())]);
+    let cli = Cliente::novo(f.clone(), config_cache(&t));
+    let c = cli.carta(&entrada("Lightning Bolt")).unwrap();
+    let arq =
+        t.0.join("cache/img")
+            .join(format!("{}.jpg", hash_fnv1a(&c.url_imagem)));
+    std::fs::create_dir_all(arq.parent().unwrap()).unwrap();
+    std::fs::write(&arq, b"lixo").unwrap();
+    assert_eq!(cli.imagem(&c).unwrap(), img);
+    assert_eq!(f.contar("cards.scryfall.io/"), 1);
+    assert_eq!(std::fs::read(&arq).unwrap(), img);
 }
 
 static SEQ: AtomicUsize = AtomicUsize::new(0);
@@ -327,7 +418,7 @@ fn config_cache(t: &Temp) -> Config {
 #[test]
 fn cache_em_disco_evita_novas_requisicoes() {
     let t = Temp::novo();
-    let f1 = falso_bolt().rota("cards.scryfall.io/", vec![(200, vec![9, 9, 9])]);
+    let f1 = falso_bolt().rota("cards.scryfall.io/", vec![(200, png(2, 2))]);
     let cli1 = Cliente::novo(f1.clone(), config_cache(&t));
     let c = cli1.carta(&entrada("Lightning Bolt")).unwrap();
     cli1.imagem(&c).unwrap();
@@ -347,7 +438,7 @@ fn cache_em_disco_evita_novas_requisicoes() {
     let f2 = Falso::default();
     let cli2 = Cliente::novo(f2.clone(), config_cache(&t));
     let c2 = cli2.carta(&entrada("Lightning Bolt")).unwrap();
-    assert_eq!(cli2.imagem(&c2).unwrap(), vec![9, 9, 9]);
+    assert_eq!(cli2.imagem(&c2).unwrap(), png(2, 2));
     assert_eq!(c2, c);
     assert_eq!(f2.chamadas().len(), 0);
     assert_eq!(cli2.acertos_cache(), 4);
