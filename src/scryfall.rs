@@ -1,0 +1,1 @@
+//! Módulo scryfall (a implementar).

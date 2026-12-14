@@ -1,0 +1,1 @@
+//! Módulo render (a implementar).
