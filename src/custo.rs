@@ -1,0 +1,1 @@
+//! Módulo custo (a implementar).

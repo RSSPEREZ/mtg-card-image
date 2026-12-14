@@ -1,0 +1,10 @@
+#!/bin/bash
+args=()
+for a in "$@"; do
+  case "$a" in
+    --target=x86_64-unknown-linux-gnu) args+=("--target=x86_64-linux-gnu");;
+    -Wl,-O1) ;;
+    *) args+=("$a");;
+  esac
+done
+exec "$HOME/.local/opt/zig/zig" cc "${args[@]}"
