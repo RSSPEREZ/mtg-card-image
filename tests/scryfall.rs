@@ -79,6 +79,7 @@ impl Transporte for Falso {
 
 fn entrada(nome: &str) -> Entrada {
     Entrada {
+        topico: "T".to_string(),
         nome: nome.to_string(),
         set: None,
         numero: None,

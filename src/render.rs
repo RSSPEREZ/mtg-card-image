@@ -229,12 +229,47 @@ fn decodificar(arte: &[u8]) -> Result<RgbImage, ErroRender> {
     })
 }
 
+fn claro_de_fundo(p: &Rgb<u8>) -> bool {
+    let [r, g, b] = p.0;
+    let (min, max) = (r.min(g).min(b), r.max(g).max(b));
+    min >= 200 && max - min <= 40
+}
+
+/// Pinta de preto o fundo claro que scans antigos deixam nos cantos (flood fill em 4-vizinhança
+/// a partir de cada canto, dentro de uma caixa de 12% da largura).
+fn escurecer_cantos(img: &mut RgbImage) {
+    let (w, h) = img.dimensions();
+    let lado = ((w as f32 * 0.12).round() as u32).max(1);
+    let (cw, ch) = (lado.min(w), lado.min(h));
+    for (cx, cy) in [(0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1)] {
+        let x0 = if cx == 0 { 0 } else { w - cw };
+        let y0 = if cy == 0 { 0 } else { h - ch };
+        let dentro = |x: u32, y: u32| x >= x0 && x < x0 + cw && y >= y0 && y < y0 + ch;
+        let mut pilha = vec![(cx, cy)];
+        while let Some((x, y)) = pilha.pop() {
+            if !dentro(x, y) || !claro_de_fundo(img.get_pixel(x, y)) {
+                continue;
+            }
+            img.put_pixel(x, y, Rgb([0, 0, 0]));
+            if x > 0 {
+                pilha.push((x - 1, y));
+            }
+            if y > 0 {
+                pilha.push((x, y - 1));
+            }
+            pilha.push((x + 1, y));
+            pilha.push((x, y + 1));
+        }
+    }
+}
+
 fn desenhar_carta(canvas: &mut RgbImage, arte: &RgbImage) {
     let (w, h) = arte.dimensions();
     let escala = (CAIXA_W as f32 / w as f32).min(CAIXA_H as f32 / h as f32);
     let nw = ((w as f32 * escala).round() as u32).clamp(1, CAIXA_W);
     let nh = ((h as f32 * escala).round() as u32).clamp(1, CAIXA_H);
-    let pequena = image::imageops::resize(arte, nw, nh, FilterType::Lanczos3);
+    let mut pequena = image::imageops::resize(arte, nw, nh, FilterType::Lanczos3);
+    escurecer_cantos(&mut pequena);
     let ox = CAIXA_X + (CAIXA_W - nw) / 2;
     let oy = CAIXA_Y + (CAIXA_H - nh) / 2;
     let raio = (nw as f32 * 0.042).max(1.0);
