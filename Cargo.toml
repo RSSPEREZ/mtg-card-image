@@ -2,7 +2,7 @@
 name = "mtg-card-image"
 version = "0.1.0"
 edition = "2021"
-description = "CLI que gera a imagem de uma carta de Magic a partir do nome"
+description = "CLI que gera uma imagem por carta de Magic a partir de uma lista .txt"
 license = "MIT"
 publish = false
 
@@ -16,7 +16,7 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
-ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "json"] }
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "json"] }
 webpki-roots = "1"
 
 [dev-dependencies]

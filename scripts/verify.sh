@@ -4,8 +4,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 [ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
 
-FERRAMENTAS=/tmp/claude-1000/s/862062280575/scratchpad/tools/bin
-[ -d "$FERRAMENTAS" ] && PATH="$FERRAMENTAS:$PATH"
+FERRAMENTAS="${MTG_TOOLS_DIR:-}"
+[ -n "$FERRAMENTAS" ] && [ -d "$FERRAMENTAS" ] && PATH="$FERRAMENTAS:$PATH"
 
 cc_real=$(command -v cc || true)
 if [ -z "$cc_real" ] || [[ "$(basename "$(readlink -f "$cc_real")")" == zig* ]]; then
