@@ -1,3 +1,4 @@
+//! Núcleo da CLI: leitura da lista, formatação de custo e cliente Scryfall.
 #![forbid(unsafe_code)]
 
 pub mod custo;

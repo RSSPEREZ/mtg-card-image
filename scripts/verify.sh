@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 [ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
 
 FERRAMENTAS="${MTG_TOOLS_DIR:-}"
-[ -d "$FERRAMENTAS" ] && PATH="$FERRAMENTAS:$PATH"
+[ -n "$FERRAMENTAS" ] && [ -d "$FERRAMENTAS" ] && PATH="$FERRAMENTAS:$PATH"
 
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings

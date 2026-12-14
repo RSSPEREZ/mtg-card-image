@@ -21,3 +21,17 @@ path = "fuzz_targets/parser.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "custo"
+path = "fuzz_targets/custo.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "nome_arquivo"
+path = "fuzz_targets/nome_arquivo.rs"
+test = false
+doc = false
+bench = false
