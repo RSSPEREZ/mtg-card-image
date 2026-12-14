@@ -1,0 +1,6 @@
+target/
+*.jpg
+!docs/*.jpg
+fuzz/target/
+fuzz/corpus/
+fuzz/artifacts/
