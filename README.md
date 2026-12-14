@@ -1,19 +1,22 @@
 # mtg-card-image
 
-CLI que lê uma lista de cartas de Magic em `.txt` e gera uma imagem JPG (1600x950) por carta: título da lista, arte da carta, nome, tipo, custo, texto e P/T. Dados e imagens vêm da API do Scryfall.
+CLI que lê uma lista de cartas de Magic em `.txt` e gera uma imagem JPG (1600x950) por carta: tópico da carta, arte da carta, nome, tipo, custo, texto e P/T. Dados e imagens vêm da API do Scryfall.
 
 ## Formato do .txt
 
-A 1ª linha útil é o título da lista; as demais, uma carta por linha. Linhas em branco são ignoradas. Quantidade na frente (`4 Lightning Bolt`) é aceita nas cartas, nunca no título. Edição e número seguem o parser de `src/lista.rs`.
+Uma linha terminada em `:` abre um tópico (`BASE:`, `FLEX SLOTS:`); as linhas seguintes são as cartas, uma por linha, e o tópico vira o título de cada imagem. Toda carta precisa estar sob um tópico, e todo tópico precisa de ao menos uma carta. `Sideboard` (com ou sem `:`) é um tópico comum. Linhas em branco, `# ...` e `// ...` são ignoradas. Quantidade na frente (`4 Lightning Bolt`) é aceita nas cartas; uma linha que começa com quantidade e termina em `:` é carta, não tópico. Repetida no mesmo tópico vira uma imagem; a mesma carta em tópicos diferentes gera uma imagem por tópico. Edição e número seguem o parser de `src/lista.rs`.
 
 ```
-Teste Premodern
+BASE:
 Lightning Bolt
 Goblin Lackey
+
+FLEX SLOTS:
 Counterspell
+Altar of Dementia
 ```
 
-Limites: arquivo de até 256 KiB, 2000 linhas, 300 cartas únicas.
+Limites: arquivo de até 256 KiB, 2000 linhas, 300 entradas (carta única por tópico).
 
 ## Uso
 
@@ -21,8 +24,8 @@ Limites: arquivo de até 256 KiB, 2000 linhas, 300 cartas únicas.
 mtg-card-image <ARQUIVO.txt> [--saida DIR] [--sobrescrever] [--sem-cache]
 ```
 
-- Saída padrão: `$XDG_DOWNLOAD_DIR/<título>` ou `$HOME/Downloads/<título>`. Com `--saida DIR`, as imagens vão direto em `DIR`.
-- Arquivos: `NN_<nome-da-carta>.jpg` (JPEG, qualidade 90).
+- Saída padrão: `$XDG_DOWNLOAD_DIR/<nome do arquivo>` ou `$HOME/Downloads/<nome do arquivo>` (nome do .txt sem extensão, sanitizado). Com `--saida DIR`, as imagens vão direto em `DIR`.
+- Arquivos: `NN_<tópico>_<carta>.jpg`, com nomes sanitizados (até 120 caracteres; a parte da carta é cortada) (JPEG, qualidade 90).
 - Arquivo já existente é erro, a menos que use `--sobrescrever`; a checagem acontece antes de qualquer acesso à rede. Diretório ou arquivo de saída que seja link simbólico é recusado.
 - stdout: só os caminhos gerados, um por linha. stderr: resumo por carta e total.
 

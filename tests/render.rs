@@ -157,3 +157,62 @@ proptest! {
         }
     }
 }
+
+fn png_com_cantos(w: u32, h: u32, lado: u32, canto: Rgb<u8>) -> Vec<u8> {
+    let mut img = RgbImage::from_pixel(w, h, Rgb([200, 30, 30]));
+    for y in 0..h {
+        for x in 0..w {
+            if (x < lado || x >= w - lado) && (y < lado || y >= h - lado) {
+                img.put_pixel(x, y, canto);
+            }
+        }
+    }
+    let mut buf = Vec::new();
+    img.write_to(&mut Cursor::new(&mut buf), ImageFormat::Png)
+        .unwrap();
+    buf
+}
+
+// Arte 488x680 vira 506x705 centrada na caixa (66,118)-(572,848): offset y = 12.
+const CAIXA_X: u32 = 66;
+const ARTE_Y: u32 = 118 + 12;
+
+#[test]
+fn cantos_brancos_viram_pretos_e_centro_continua() {
+    let d = desenhar(
+        "L",
+        &carta("x"),
+        &png_com_cantos(488, 680, 30, Rgb([255, 255, 255])),
+    )
+    .unwrap();
+    let (cx, cy) = (CAIXA_X + 506 / 2, ARTE_Y + 705 / 2);
+    for (x, y) in [
+        (CAIXA_X + 15, ARTE_Y + 15),
+        (CAIXA_X + 506 - 16, ARTE_Y + 15),
+        (CAIXA_X + 15, ARTE_Y + 705 - 16),
+        (CAIXA_X + 506 - 16, ARTE_Y + 705 - 16),
+    ] {
+        assert_eq!(d.imagem.get_pixel(x, y).0, [0, 0, 0], "canto {x},{y}");
+    }
+    let c = d.imagem.get_pixel(cx, cy).0;
+    assert!(c[0] > 190 && c[1] < 40 && c[2] < 40, "{c:?}");
+}
+
+#[test]
+fn cantos_escuros_ficam_como_antes() {
+    let d = desenhar(
+        "L",
+        &carta("x"),
+        &png_com_cantos(488, 680, 30, Rgb([20, 20, 20])),
+    )
+    .unwrap();
+    let p = d.imagem.get_pixel(CAIXA_X + 15, ARTE_Y + 15).0;
+    assert!(p.iter().all(|&v| (15..=25).contains(&v)), "{p:?}");
+}
+
+#[test]
+fn arte_sem_cantos_claros_nao_muda() {
+    let d = desenhar("L", &carta("x"), &png_solido(488, 680)).unwrap();
+    let p = d.imagem.get_pixel(CAIXA_X + 15, ARTE_Y + 15).0;
+    assert!(p[0] > 190 && p[1] < 40, "{p:?}");
+}

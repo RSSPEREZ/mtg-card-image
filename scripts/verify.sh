@@ -34,7 +34,7 @@ echo "E2E: saída em $tmp"
 
 cargo run -q --release -- exemplos/exemplo.txt --saida "$tmp" --sobrescrever
 n=$(find "$tmp" -maxdepth 1 -name '*.jpg' | wc -l)
-[ "$n" -eq 3 ] || { echo "E2E: esperava 3 imagens, saíram $n" >&2; exit 1; }
+[ "$n" -eq 4 ] || { echo "E2E: esperava 4 imagens, saíram $n" >&2; exit 1; }
 
 for f in "$tmp"/*.jpg; do
   python3 - "$f" <<'PY'
@@ -56,11 +56,11 @@ PY
 done
 
 recusa=$(mktemp -d)
-printf '4 Lightning Bolt\n' > "$recusa/carta.txt"
+printf 'Lightning Bolt\n' > "$recusa/carta.txt"
 set +e
 cargo run -q --release -- "$recusa/carta.txt" --saida "$recusa/saida" >/dev/null 2>&1
 codigo=$?
 set -e
-[ "$codigo" -eq 2 ] || { echo "E2E: lista sem título deveria sair com 2, saiu $codigo" >&2; exit 1; }
+[ "$codigo" -eq 2 ] || { echo "E2E: lista sem tópico deveria sair com 2, saiu $codigo" >&2; exit 1; }
 rm -rf "$recusa"
 echo "E2E ok: imagens em $tmp"

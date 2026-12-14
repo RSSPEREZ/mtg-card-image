@@ -15,9 +15,9 @@ use mtg_card_image::scryfall::{cache_padrao, Cliente, Config, ErroCarta, Idioma,
 #[derive(Parser)]
 #[command(version, about)]
 struct Args {
-    /// Arquivo .txt: 1ª linha é o título, depois uma carta por linha.
+    /// Arquivo .txt: linhas `TÓPICO:` seguidas de uma carta por linha.
     arquivo: PathBuf,
-    /// Diretório de saída (padrão: Downloads/<título>).
+    /// Diretório de saída (padrão: Downloads/<nome do arquivo>).
     #[arg(long)]
     saida: Option<PathBuf>,
     /// Sobrescreve imagens já existentes.
@@ -27,6 +27,8 @@ struct Args {
     #[arg(long)]
     sem_cache: bool,
 }
+
+const MAX_NOME_ARQUIVO: usize = 120;
 
 fn main() -> ExitCode {
     match executar(Args::parse()) {
@@ -56,7 +58,7 @@ fn ler_lista(caminho: &Path) -> Result<Lista, String> {
     lista::parse(&texto).map_err(|e| e.to_string())
 }
 
-fn dir_padrao(titulo: &str) -> Result<PathBuf, String> {
+fn dir_padrao(arquivo: &Path) -> Result<PathBuf, String> {
     let base = match std::env::var_os("XDG_DOWNLOAD_DIR").filter(|v| !v.is_empty()) {
         Some(d) => PathBuf::from(d),
         None => {
@@ -66,7 +68,12 @@ fn dir_padrao(titulo: &str) -> Result<PathBuf, String> {
             PathBuf::from(home).join("Downloads")
         }
     };
-    let nome = nome_arquivo(titulo).map_err(|e| format!("título inutilizável como pasta: {e}"))?;
+    let stem = arquivo
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .ok_or("nome do arquivo inutilizável como pasta; use --saida")?;
+    let nome = nome_arquivo(stem)
+        .map_err(|e| format!("nome do arquivo inutilizável como pasta ({e}); use --saida"))?;
     Ok(base.join(nome))
 }
 
@@ -144,7 +151,7 @@ fn executar(args: Args) -> Result<u8, String> {
     let lista = ler_lista(&args.arquivo)?;
     let dir = match args.saida {
         Some(d) => d,
-        None => dir_padrao(&lista.titulo)?,
+        None => dir_padrao(&args.arquivo)?,
     };
     preparar_saida(&dir)?;
 
@@ -153,7 +160,14 @@ fn executar(args: Args) -> Result<u8, String> {
     for (i, e) in lista.cartas.iter().enumerate() {
         let nome = nome_arquivo(&e.nome)
             .map_err(|err| format!("nome de carta inutilizável ({}): {err}", e.nome))?;
-        let alvo = dir.join(format!("{:0largura$}_{nome}.jpg", i + 1));
+        let topico = nome_arquivo(&e.topico)
+            .map_err(|err| format!("tópico inutilizável ({}): {err}", e.topico))?;
+        let prefixo = format!("{:0largura$}_{topico}_", i + 1);
+        let mut nome = nome;
+        let sobra = MAX_NOME_ARQUIVO.saturating_sub(prefixo.len() + ".jpg".len());
+        nome.truncate(sobra);
+        let nome = nome.trim_end_matches('_');
+        let alvo = dir.join(format!("{prefixo}{nome}.jpg"));
         conferir_alvo(&alvo, args.sobrescrever)?;
         alvos.push(alvo);
     }
@@ -180,7 +194,7 @@ fn executar(args: Args) -> Result<u8, String> {
         let arte = cliente
             .imagem(&carta)
             .map_err(|err| format!("{}: {err}", e.nome))?;
-        let desenho = render::desenhar(&lista.titulo, &carta, &arte)
+        let desenho = render::desenhar(&e.topico, &carta, &arte)
             .map_err(|err| format!("{}: {err}", e.nome))?;
         let jpeg = codificar(&desenho.imagem)?;
         gravar_atomico(alvo, &jpeg)?;

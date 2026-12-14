@@ -1,4 +1,4 @@
-//! Leitura da lista de cartas em texto: título na primeira linha, uma carta por linha.
+//! Leitura da lista de cartas em texto: linhas `TÓPICO:` agrupam as cartas, uma carta por linha.
 
 use std::collections::HashMap;
 
@@ -13,12 +13,12 @@ pub const MAX_ARQUIVO: usize = 80;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Lista {
-    pub titulo: String,
     pub cartas: Vec<Entrada>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entrada {
+    pub topico: String,
     pub nome: String,
     pub set: Option<String>,
     pub numero: Option<String>,
@@ -31,14 +31,14 @@ pub enum ErroLista {
     TextoGrande { veio: usize, limite: usize },
     #[error("linhas demais: {veio} (limite {limite})")]
     LinhasDemais { veio: usize, limite: usize },
-    #[error("a lista não tem título (nenhuma linha útil)")]
-    SemTitulo,
-    #[error("a 1ª linha deve ser o título; veio linha de carta: {linha} (linha {numero})")]
-    TituloEhCarta { linha: String, numero: usize },
-    #[error("título grande demais: {veio} caracteres (limite {limite})")]
-    TituloGrande { veio: usize, limite: usize },
-    #[error("título vazio (linha {0})")]
-    TituloVazio(usize),
+    #[error("carta antes de qualquer tópico: {linha} (linha {numero}); comece com uma linha como 'BASE:'")]
+    CartaAntesDeTopico { linha: String, numero: usize },
+    #[error("tópico grande demais: {veio} caracteres (limite {limite})")]
+    TopicoGrande { veio: usize, limite: usize },
+    #[error("tópico vazio (linha {0})")]
+    TopicoVazio(usize),
+    #[error("tópico sem nenhuma carta: {topico} (linha {numero})")]
+    TopicoSemCarta { topico: String, numero: usize },
     #[error("nome grande demais na linha {numero}: {veio} caracteres (limite {limite})")]
     NomeGrande {
         numero: usize,
@@ -122,20 +122,32 @@ fn separar_set(s: &str) -> (String, Option<String>, Option<String>) {
     (s.to_string(), None, None)
 }
 
-fn limpar_titulo(bruto: &str, numero: usize) -> Result<String, ErroLista> {
+fn limpar_topico(bruto: &str, numero: usize) -> Result<String, ErroLista> {
     let limpo: String = bruto.chars().filter(|c| !invisivel(*c)).collect();
     let limpo = limpo.trim().to_string();
     if limpo.is_empty() {
-        return Err(ErroLista::TituloVazio(numero));
+        return Err(ErroLista::TopicoVazio(numero));
     }
     let veio = limpo.chars().count();
     if veio > MAX_TITULO {
-        return Err(ErroLista::TituloGrande {
+        return Err(ErroLista::TopicoGrande {
             veio,
             limite: MAX_TITULO,
         });
     }
     Ok(limpo)
+}
+
+/// Texto do tópico se a linha for uma linha de tópico (`TEXTO:` ou `Sideboard`).
+fn texto_do_topico(l: &str) -> Option<&str> {
+    if l.eq_ignore_ascii_case("sideboard") {
+        return Some(l);
+    }
+    let antes = l.strip_suffix(':')?.trim();
+    if antes.is_empty() || tirar_quantidade(l).is_some() {
+        return None;
+    }
+    Some(antes)
 }
 
 /// Interpreta o texto de uma lista de cartas.
@@ -154,35 +166,30 @@ pub fn parse(texto: &str) -> Result<Lista, ErroLista> {
         });
     }
 
-    let mut linhas = texto
-        .lines()
-        .enumerate()
-        .map(|(i, l)| (i + 1, l.trim_start_matches('\u{FEFF}').trim()));
-
-    let mut titulo = None;
-    for (numero, linha) in linhas.by_ref() {
-        if linha.is_empty() || linha.starts_with("//") || linha.starts_with('#') {
-            continue;
-        }
-        if tirar_quantidade(linha).is_some() {
-            return Err(ErroLista::TituloEhCarta {
-                linha: linha.chars().take(MAX_TITULO).collect(),
-                numero,
-            });
-        }
-        titulo = Some(limpar_titulo(linha, numero)?);
-        break;
-    }
-    let titulo = titulo.ok_or(ErroLista::SemTitulo)?;
-
     let mut cartas: Vec<Entrada> = Vec::new();
-    let mut indice: HashMap<String, usize> = HashMap::new();
-    for (numero, linha) in linhas {
+    let mut indice: HashMap<(usize, String), usize> = HashMap::new();
+    let mut topico: Option<(String, usize)> = None;
+    let mut topicos = 0usize;
+    let mut cartas_no_topico = 0usize;
+    for (i, bruta) in texto.lines().enumerate() {
+        let numero = i + 1;
+        let linha = bruta.trim_start_matches('\u{FEFF}').trim();
         let mut l = sem_comentario(linha).trim();
         if l.is_empty() || l.starts_with('#') {
             continue;
         }
-        if l.eq_ignore_ascii_case("sideboard") || l.eq_ignore_ascii_case("sideboard:") {
+        if let Some(t) = texto_do_topico(l) {
+            if let Some((nome, n)) = &topico {
+                if cartas_no_topico == 0 {
+                    return Err(ErroLista::TopicoSemCarta {
+                        topico: nome.clone(),
+                        numero: *n,
+                    });
+                }
+            }
+            topico = Some((limpar_topico(t, numero)?, numero));
+            topicos += 1;
+            cartas_no_topico = 0;
             continue;
         }
         if comeca_com_ci(l, "sb:") {
@@ -194,6 +201,12 @@ pub fn parse(texto: &str) -> Result<Lista, ErroLista> {
         if l.is_empty() {
             continue;
         }
+        let Some((nome_topico, _)) = &topico else {
+            return Err(ErroLista::CartaAntesDeTopico {
+                linha: linha.chars().take(MAX_TITULO).collect(),
+                numero,
+            });
+        };
         let (nome, set, num) = separar_set(l);
         if nome.chars().any(invisivel) {
             return Err(ErroLista::NomeInvalido(numero));
@@ -206,9 +219,10 @@ pub fn parse(texto: &str) -> Result<Lista, ErroLista> {
                 limite: MAX_NOME,
             });
         }
-        let chave = nome.to_lowercase();
+        let chave = (topicos, nome.to_lowercase());
         if let Some(&i) = indice.get(&chave) {
             cartas[i].linhas.push(numero);
+            cartas_no_topico += 1;
             continue;
         }
         if cartas.len() >= MAX_CARTAS {
@@ -218,17 +232,27 @@ pub fn parse(texto: &str) -> Result<Lista, ErroLista> {
             });
         }
         indice.insert(chave, cartas.len());
+        cartas_no_topico += 1;
         cartas.push(Entrada {
+            topico: nome_topico.clone(),
             nome,
             set,
             numero: num,
             linhas: vec![numero],
         });
     }
+    if let Some((nome, n)) = topico {
+        if cartas_no_topico == 0 {
+            return Err(ErroLista::TopicoSemCarta {
+                topico: nome,
+                numero: n,
+            });
+        }
+    }
     if cartas.is_empty() {
         return Err(ErroLista::SemCartas);
     }
-    Ok(Lista { titulo, cartas })
+    Ok(Lista { cartas })
 }
 
 fn ascii_de(c: char) -> Option<&'static str> {
@@ -285,11 +309,18 @@ mod testes {
         parse(t).unwrap()
     }
 
+    fn topicos(l: &Lista) -> Vec<(&str, &str)> {
+        l.cartas
+            .iter()
+            .map(|c| (c.topico.as_str(), c.nome.as_str()))
+            .collect()
+    }
+
     #[test]
     fn formatos_basicos() {
-        let l =
-            ok("Meu Deck\n4 Lightning Bolt\n2x Counterspell\nBrainstorm\nForce of Will (ALL) 28\n");
-        assert_eq!(l.titulo, "Meu Deck");
+        let l = ok(
+            "Meu Deck:\n4 Lightning Bolt\n2x Counterspell\nBrainstorm\nForce of Will (ALL) 28\n",
+        );
         let nomes: Vec<_> = l.cartas.iter().map(|c| c.nome.as_str()).collect();
         assert_eq!(
             nomes,
@@ -300,74 +331,133 @@ mod testes {
                 "Force of Will"
             ]
         );
+        assert!(l.cartas.iter().all(|c| c.topico == "Meu Deck"));
         assert_eq!(l.cartas[3].set.as_deref(), Some("all"));
         assert_eq!(l.cartas[3].numero.as_deref(), Some("28"));
         assert_eq!(l.cartas[0].set, None);
     }
 
     #[test]
-    fn ignora_sideboard_comentarios_e_vazias() {
-        let l = ok("T\n// c\n# c\n\nSideboard\nSideboard:\nSB: 2 Pyroblast\n4 Bolt // fim\n");
-        let nomes: Vec<_> = l.cartas.iter().map(|c| c.nome.as_str()).collect();
-        assert_eq!(nomes, ["Pyroblast", "Bolt"]);
+    fn topicos_agrupam_cartas() {
+        let l = ok("BASE:\nBolt\nGoblin Lackey\n\nFLEX SLOTS:\nCounterspell\n");
+        assert_eq!(
+            topicos(&l),
+            [
+                ("BASE", "Bolt"),
+                ("BASE", "Goblin Lackey"),
+                ("FLEX SLOTS", "Counterspell")
+            ]
+        );
     }
 
     #[test]
-    fn titulo_depois_de_comentarios() {
-        let l = ok("// x\n# y\n\nTítulo\nBolt");
-        assert_eq!(l.titulo, "Título");
+    fn topico_com_espaco_e_dois_pontos_colado() {
+        let l = ok("  Meu  tópico  :  \nBolt");
+        assert_eq!(l.cartas[0].topico, "Meu  tópico");
     }
 
     #[test]
-    fn repetidas_juntam_linhas() {
-        let l = ok("T\n4 Bolt\nBrainstorm\n2 bolt\n");
+    fn sideboard_e_topico_normal() {
+        let l = ok("Main:\nBolt\nSideboard\nPyroblast\nSideboard:\nBrainstorm\n");
+        assert_eq!(
+            topicos(&l),
+            [
+                ("Main", "Bolt"),
+                ("Sideboard", "Pyroblast"),
+                ("Sideboard", "Brainstorm")
+            ]
+        );
+    }
+
+    #[test]
+    fn prefixo_sb_ainda_e_ignorado_e_comentarios_e_vazias() {
+        let l = ok("T:\n// c\n# c\n\nSB: 2 Pyroblast\n4 Bolt // fim\n");
+        assert_eq!(topicos(&l), [("T", "Pyroblast"), ("T", "Bolt")]);
+    }
+
+    #[test]
+    fn linha_de_carta_com_dois_pontos_no_fim_e_carta() {
+        let l = ok("T:\n4 Bolt:\n2x Foo:\n");
+        assert_eq!(topicos(&l), [("T", "Bolt:"), ("T", "Foo:")]);
+    }
+
+    #[test]
+    fn carta_antes_de_topico() {
+        let e = parse("// x\n4 Lightning Bolt\nA:\nBolt").unwrap_err();
+        assert_eq!(
+            e.to_string(),
+            "carta antes de qualquer tópico: 4 Lightning Bolt (linha 2); comece com uma linha como 'BASE:'"
+        );
+        assert!(matches!(
+            parse("Lightning Bolt").unwrap_err(),
+            ErroLista::CartaAntesDeTopico { numero: 1, .. }
+        ));
+    }
+
+    #[test]
+    fn topico_sem_carta() {
+        assert_eq!(
+            parse("A:\nB:\nBolt").unwrap_err(),
+            ErroLista::TopicoSemCarta {
+                topico: "A".into(),
+                numero: 1
+            }
+        );
+        assert_eq!(
+            parse("A:\nBolt\n\nB:\n// nada\n").unwrap_err(),
+            ErroLista::TopicoSemCarta {
+                topico: "B".into(),
+                numero: 4
+            }
+        );
+    }
+
+    #[test]
+    fn sem_cartas() {
+        assert_eq!(parse("\n// x\n").unwrap_err(), ErroLista::SemCartas);
+        assert_eq!(parse("").unwrap_err(), ErroLista::SemCartas);
+        assert_eq!(
+            parse("\u{202E}\u{200B}:\nBolt").unwrap_err(),
+            ErroLista::TopicoVazio(1)
+        );
+    }
+
+    #[test]
+    fn repetidas_no_mesmo_topico_juntam_linhas() {
+        let l = ok("T:\n4 Bolt\nBrainstorm\n2 bolt\n");
         assert_eq!(l.cartas.len(), 2);
         assert_eq!(l.cartas[0].nome, "Bolt");
         assert_eq!(l.cartas[0].linhas, vec![2, 4]);
     }
 
     #[test]
-    fn titulo_que_parece_carta() {
-        let e = parse("4 Lightning Bolt\nBolt").unwrap_err();
+    fn mesma_carta_em_dois_topicos_gera_duas_entradas() {
+        let l = ok("A:\nBolt\nB:\nbolt\nBrainstorm\n");
         assert_eq!(
-            e.to_string(),
-            "a 1ª linha deve ser o título; veio linha de carta: 4 Lightning Bolt (linha 1)"
-        );
-        assert!(parse("4x Bolt\nA").is_err());
-        assert!(parse("2024 Deck\nBolt").is_err());
-        assert!(parse("2024Deck\nBolt").is_ok());
-    }
-
-    #[test]
-    fn sem_cartas_ou_titulo() {
-        assert_eq!(parse("Só título\n").unwrap_err(), ErroLista::SemCartas);
-        assert_eq!(parse("\n// x\n").unwrap_err(), ErroLista::SemTitulo);
-        assert_eq!(parse("").unwrap_err(), ErroLista::SemTitulo);
-        assert_eq!(
-            parse("\u{202E}\u{200B}\nBolt").unwrap_err(),
-            ErroLista::TituloVazio(1)
+            topicos(&l),
+            [("A", "Bolt"), ("B", "bolt"), ("B", "Brainstorm")]
         );
     }
 
     #[test]
-    fn titulo_limpa_controles_e_bidi() {
-        let l = ok("  De\u{202E}ck\u{200B}\u{0}\t\nBolt");
-        assert_eq!(l.titulo, "Deck");
+    fn topico_limpa_controles_e_bidi() {
+        let l = ok("  De\u{202E}ck\u{200B}\u{0}\t:\nBolt");
+        assert_eq!(l.cartas[0].topico, "Deck");
     }
 
     #[test]
-    fn titulo_de_10kb() {
-        let t = format!("{}\nBolt", "a".repeat(10 * 1024));
+    fn topico_de_10kb() {
+        let t = format!("{}:\nBolt", "a".repeat(10 * 1024));
         assert!(matches!(
             parse(&t).unwrap_err(),
-            ErroLista::TituloGrande { .. }
+            ErroLista::TopicoGrande { .. }
         ));
-        assert!(parse(&format!("{}\nBolt", "a".repeat(120))).is_ok());
+        assert!(parse(&format!("{}:\nBolt", "a".repeat(120))).is_ok());
     }
 
     #[test]
     fn limites_de_linhas_e_cartas() {
-        let mut t = String::from("T\n");
+        let mut t = String::from("T:\n");
         t.push_str(&"Bolt\n".repeat(1999));
         assert!(parse(&t).is_ok());
         t.push_str("Bolt\n");
@@ -376,7 +466,7 @@ mod testes {
         assert!(e.to_string().contains("2000"));
 
         let mk = |n: usize| {
-            let mut t = String::from("T\n");
+            let mut t = String::from("T:\n");
             for i in 0..n {
                 t.push_str(&format!("Carta {i}\n"));
             }
@@ -391,7 +481,7 @@ mod testes {
 
     #[test]
     fn limite_de_bytes() {
-        let t = format!("T\n{}", "#".repeat(MAX_BYTES));
+        let t = format!("T:\n{}", "#".repeat(MAX_BYTES));
         assert!(matches!(
             parse(&t).unwrap_err(),
             ErroLista::TextoGrande { .. }
@@ -401,22 +491,22 @@ mod testes {
     #[test]
     fn nome_hostil() {
         assert!(matches!(
-            parse(&format!("T\n{}", "x".repeat(151))).unwrap_err(),
+            parse(&format!("T:\n{}", "x".repeat(151))).unwrap_err(),
             ErroLista::NomeGrande { veio: 151, .. }
         ));
         assert!(matches!(
-            parse("T\nBo\0lt").unwrap_err(),
+            parse("T:\nBo\0lt").unwrap_err(),
             ErroLista::NomeInvalido(2)
         ));
         assert!(matches!(
-            parse("T\nBo\u{202E}lt").unwrap_err(),
+            parse("T:\nBo\u{202E}lt").unwrap_err(),
             ErroLista::NomeInvalido(2)
         ));
         assert!(matches!(
-            parse("T\nBo\tlt").unwrap_err(),
+            parse("T:\nBo\tlt").unwrap_err(),
             ErroLista::NomeInvalido(2)
         ));
-        let l = ok("T\n../../etc/passwd");
+        let l = ok("T:\n../../etc/passwd");
         assert_eq!(l.cartas[0].nome, "../../etc/passwd");
     }
 
@@ -448,7 +538,7 @@ mod testes {
 
         #[test]
         fn parse_linhas_arbitrarias(s in "(?s)[ -~\\n\\t\\u{202E}é]{0,400}") {
-            let _ = parse(&format!("T\n{s}"));
+            let _ = parse(&format!("T:\n{s}"));
         }
 
         #[test]

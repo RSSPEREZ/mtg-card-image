@@ -1,4 +1,7 @@
-Teste Premodern
-1 Lightning Bolt
-1 Goblin Lackey
-1 Counterspell
+BASE:
+Lightning Bolt
+Goblin Lackey
+
+FLEX SLOTS:
+Counterspell
+Altar of Dementia
