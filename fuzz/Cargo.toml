@@ -35,3 +35,10 @@ path = "fuzz_targets/nome_arquivo.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "quebra_texto"
+path = "fuzz_targets/quebra_texto.rs"
+test = false
+doc = false
+bench = false
