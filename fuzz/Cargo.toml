@@ -1,0 +1,44 @@
+[package]
+name = "mtg-card-image-fuzz"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+
+[dependencies.mtg-card-image]
+path = ".."
+
+[workspace]
+
+[[bin]]
+name = "parser"
+path = "fuzz_targets/parser.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "custo"
+path = "fuzz_targets/custo.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "nome_arquivo"
+path = "fuzz_targets/nome_arquivo.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "quebra_texto"
+path = "fuzz_targets/quebra_texto.rs"
+test = false
+doc = false
+bench = false
