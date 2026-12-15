@@ -37,6 +37,16 @@ mtg-card-image <ARQUIVO.txt> [--saida DIR] [--sobrescrever] [--sem-cache]
 | 1 | alguma carta não foi encontrada (as demais foram geradas) |
 | 2 | erro fatal: arquivo, lista inválida, saída, rede |
 
+## Janela
+
+Versão gráfica opcional: cole a lista, dê um nome (vira a pasta) e clique em Gerar imagens (Ctrl+Enter). O seletor de pasta usa `kdialog` ou `zenity`; abrir pasta/imagem usa `xdg-open`.
+
+```
+cargo run --release --features janela --bin mtg-card-image-janela
+```
+
+Sem `--features janela` o build continua sendo só a CLI.
+
 ## Edição e idioma
 
 O texto sai em português quando existe uma impressão da carta em PT; senão, em inglês (o resumo avisa). A edição segue o que a lista indica (edição e número), quando indicada. Nome com erro de digitação pode ser corrigido pelo Scryfall (o resumo mostra `corrigida de "..."`).
