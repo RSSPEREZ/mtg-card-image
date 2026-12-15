@@ -1,0 +1,25 @@
+[package]
+name = "mtg-card-image"
+version = "0.1.0"
+edition = "2021"
+description = "CLI que gera uma imagem por carta de Magic a partir de uma lista .txt"
+license = "MIT"
+publish = false
+
+[dependencies]
+ab_glyph = { version = "0.2", features = ["std"] }
+clap = { version = "4", features = ["derive"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "json"] }
+webpki-roots = "1"
+
+[dev-dependencies]
+proptest = "1"
+tempfile = "3"
+
+[lints.rust]
+unsafe_code = "forbid"
