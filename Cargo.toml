@@ -5,6 +5,7 @@ edition = "2021"
 description = "CLI que gera uma imagem por carta de Magic a partir de uma lista .txt"
 license = "MIT"
 publish = false
+default-run = "mtg-card-image"
 
 [features]
 janela = ["dep:eframe", "dep:arboard"]

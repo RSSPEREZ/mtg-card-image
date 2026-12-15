@@ -29,7 +29,7 @@ const INK: Color32 = Color32::from_rgb(0x17, 0x17, 0x1a);
 const RED: Color32 = Color32::from_rgb(0xef, 0x6f, 0x6f);
 const GREEN: Color32 = Color32::from_rgb(0x6c, 0xc4, 0x8a);
 
-const MINIATURA_W: u32 = 480;
+const MINIATURA_W: u32 = 360;
 const EXEMPLO: &str = "BASE:\nAltar of Dementia\nBrainstorm\n\nEXTRAS:\nLightning Bolt\n";
 
 fn negrito() -> FontFamily {
@@ -70,13 +70,14 @@ enum Estado {
 struct App {
     nome: String,
     texto: String,
-    base: PathBuf,
+    base: Option<PathBuf>,
+    escolhendo_pasta: bool,
     substituir: bool,
     estado: Estado,
     geradas: Vec<Gerada>,
     avisos: Vec<(String, bool)>,
     erro: Option<String>,
-    ja_existe: bool,
+    ja_existe: Option<(PathBuf, String)>,
     aviso_pasta: Option<String>,
     cancelar: Arc<AtomicBool>,
     destino: PathBuf,
@@ -85,8 +86,15 @@ struct App {
     rx: Receiver<Msg>,
 }
 
-fn abrir(caminho: &Path) {
-    let _ = Command::new("xdg-open").arg(caminho).spawn();
+fn abrir(caminho: &Path) -> Result<(), String> {
+    let mut filho = Command::new("xdg-open")
+        .arg(caminho)
+        .spawn()
+        .map_err(|e| format!("não consegui abrir {} (xdg-open: {e})", caminho.display()))?;
+    std::thread::spawn(move || {
+        let _ = filho.wait();
+    });
+    Ok(())
 }
 
 fn escolher_pasta(inicio: &Path) -> Result<Option<PathBuf>, String> {
@@ -104,7 +112,10 @@ fn escolher_pasta(inicio: &Path) -> Result<Option<PathBuf>, String> {
         match Command::new(prog).args(&args).output() {
             Ok(saida) => {
                 if !saida.status.success() {
-                    return Ok(None);
+                    if saida.status.code() == Some(1) {
+                        return Ok(None);
+                    }
+                    continue;
                 }
                 let texto = String::from_utf8_lossy(&saida.stdout);
                 let linha = texto.trim_end_matches(['\n', '\r']);
@@ -117,7 +128,7 @@ fn escolher_pasta(inicio: &Path) -> Result<Option<PathBuf>, String> {
             Err(_) => continue,
         }
     }
-    Err("Nenhum seletor de pasta encontrado (instale kdialog ou zenity).".to_string())
+    Err("Não consegui abrir um seletor de pasta (instale ou verifique kdialog/zenity).".to_string())
 }
 
 fn miniatura(caminho: &Path) -> Option<Miniatura> {
@@ -137,18 +148,25 @@ fn miniatura(caminho: &Path) -> Option<Miniatura> {
 impl App {
     fn novo() -> Self {
         let (tx, rx) = channel();
-        let base = gerar::dir_downloads().unwrap_or_else(|_| PathBuf::from("."));
+        let (base, aviso_pasta) = match gerar::dir_downloads() {
+            Ok(b) => (Some(b), None),
+            Err(e) => (
+                None,
+                Some(format!("{e}; escolha uma pasta em \"Alterar pasta…\"")),
+            ),
+        };
         App {
             nome: String::new(),
             texto: String::new(),
             base,
+            escolhendo_pasta: false,
             substituir: false,
             estado: Estado::Vazio,
             geradas: Vec::new(),
             avisos: Vec::new(),
             erro: None,
-            ja_existe: false,
-            aviso_pasta: None,
+            ja_existe: None,
+            aviso_pasta,
             cancelar: Arc::new(AtomicBool::new(false)),
             destino: PathBuf::new(),
             thread: None,
@@ -163,11 +181,14 @@ impl App {
 
     fn iniciar(&mut self, ctx: &egui::Context, sobrescrever: bool) {
         self.erro = None;
-        self.ja_existe = false;
+        self.ja_existe = None;
         if !pode_gerar(&self.nome, &self.texto, self.gerando()) {
             return;
         }
-        let destino = match pasta_destino(&self.base, &self.nome) {
+        let Some(base) = self.base.clone() else {
+            return;
+        };
+        let destino = match pasta_destino(&base, &self.nome) {
             Ok(d) => d,
             Err(e) => {
                 self.erro = Some(e);
@@ -184,7 +205,7 @@ impl App {
         let alvos = match gerar::planejar(&lista, &destino, sobrescrever || self.substituir) {
             Ok(a) => a,
             Err(ErroGerar::JaExiste(_)) => {
-                self.ja_existe = true;
+                self.ja_existe = Some((destino.clone(), self.texto.clone()));
                 return;
             }
             Err(e) => {
@@ -282,12 +303,17 @@ impl App {
                 }
                 Msg::Fim(Ok(resumo)) => self.estado = Estado::Pronto(resumo),
                 Msg::Fim(Err(e)) => self.finalizar_com_erro(e),
-                Msg::Pasta(Ok(Some(p))) => {
-                    self.base = p;
-                    self.aviso_pasta = None;
+                Msg::Pasta(res) => {
+                    self.escolhendo_pasta = false;
+                    match res {
+                        Ok(Some(p)) => {
+                            self.base = Some(p);
+                            self.aviso_pasta = None;
+                        }
+                        Ok(None) => {}
+                        Err(e) => self.aviso_pasta = Some(e),
+                    }
                 }
-                Msg::Pasta(Ok(None)) => {}
-                Msg::Pasta(Err(e)) => self.aviso_pasta = Some(e),
             }
         }
         if terminou && self.gerando() {
@@ -315,9 +341,10 @@ impl App {
         };
     }
 
-    fn alterar_pasta(&self, ctx: &egui::Context) {
+    fn alterar_pasta(&mut self, ctx: &egui::Context) {
+        self.escolhendo_pasta = true;
         let tx = self.tx.clone();
-        let inicio = self.base.clone();
+        let inicio = self.base.clone().unwrap_or_else(|| PathBuf::from("."));
         let ctx = ctx.clone();
         std::thread::spawn(move || {
             let _ = tx.send(Msg::Pasta(escolher_pasta(&inicio)));
@@ -455,7 +482,9 @@ impl App {
                 }
                 ui.label(RichText::new(t).color(GREEN));
                 if link(ui, "Abrir pasta").clicked() {
-                    abrir(&r.dir);
+                    if let Err(e) = abrir(&r.dir) {
+                        self.aviso_pasta = Some(e);
+                    }
                 }
             }
             if !self.geradas.is_empty() || !self.avisos.is_empty() {
@@ -479,10 +508,14 @@ impl App {
                                         .on_hover_text(&g.nome)
                                         .on_hover_cursor(egui::CursorIcon::PointingHand);
                                     if r.clicked() {
-                                        abrir(&g.caminho);
+                                        if let Err(e) = abrir(&g.caminho) {
+                                            self.aviso_pasta = Some(e);
+                                        }
                                     }
                                 } else if ui.link(&g.nome).clicked() {
-                                    abrir(&g.caminho);
+                                    if let Err(e) = abrir(&g.caminho) {
+                                        self.aviso_pasta = Some(e);
+                                    }
                                 }
                             }
                         });
@@ -507,10 +540,16 @@ impl App {
         ui.horizontal(|ui| {
             ui.vertical(|ui| {
                 ui.label(RichText::new("Salvar em").size(12.0).color(MUTED));
-                ui.label(RichText::new(self.base.display().to_string()).monospace());
+                let caminho = self
+                    .base
+                    .as_ref()
+                    .map_or("(escolha uma pasta)".to_string(), |b| {
+                        b.display().to_string()
+                    });
+                ui.label(RichText::new(caminho).monospace());
             });
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let ok = pode_gerar(&self.nome, &self.texto, self.gerando());
+                let ok = self.base.is_some() && pode_gerar(&self.nome, &self.texto, self.gerando());
                 let botao = egui::Button::new(
                     RichText::new("Gerar imagens")
                         .font(FontId::new(16.0, negrito()))
@@ -524,7 +563,10 @@ impl App {
                 ui.label(RichText::new("Ctrl+Enter").size(12.0).color(MUTED));
                 ui.checkbox(&mut self.substituir, "Substituir imagens existentes");
                 if ui
-                    .add_enabled(!self.gerando(), egui::Button::new("Alterar pasta…"))
+                    .add_enabled(
+                        !self.gerando() && !self.escolhendo_pasta,
+                        egui::Button::new("Alterar pasta…"),
+                    )
                     .clicked()
                 {
                     self.alterar_pasta(&ctx);
@@ -662,16 +704,22 @@ impl eframe::App for App {
                             .desired_width(f32::INFINITY)
                             .margin(egui::vec2(10.0, 8.0)),
                     );
-                    let destino = match pasta_destino(&self.base, &self.nome) {
-                        Ok(p) => p.display().to_string(),
-                        Err(e) => e,
+                    let destino_atual = self.base.as_ref().map(|b| pasta_destino(b, &self.nome));
+                    let destino = match &destino_atual {
+                        Some(Ok(p)) => p.display().to_string(),
+                        Some(Err(e)) => e.clone(),
+                        None => "escolha uma pasta".to_string(),
                     };
                     esq.label(
                         RichText::new(format!("Pasta: {destino}"))
                             .size(12.0)
                             .color(MUTED),
                     );
-                    if self.ja_existe {
+                    let aviso_valido = match (&self.ja_existe, &destino_atual) {
+                        (Some((d, t)), Some(Ok(atual))) => d == atual && *t == self.texto,
+                        _ => false,
+                    };
+                    if aviso_valido {
                         let mut refazer = false;
                         esq.horizontal(|ui| {
                             ui.label(RichText::new("Já existem imagens nessa pasta").color(RED));
