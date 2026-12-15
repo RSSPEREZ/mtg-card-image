@@ -16,6 +16,8 @@ fi
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 cargo test
+cargo clippy --all-targets --all-features -- -D warnings
+cargo test --all-features
 
 for ferramenta in audit deny; do
   if command -v "cargo-$ferramenta" >/dev/null 2>&1; then
