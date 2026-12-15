@@ -35,3 +35,7 @@ jobs:
         run: cargo clippy --all-targets --locked -- -D warnings
       - name: test
         run: cargo test --locked
+      - name: clippy (janela)
+        run: cargo clippy --all-targets --all-features --locked -- -D warnings
+      - name: test (janela)
+        run: cargo test --all-features --locked
