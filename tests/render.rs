@@ -56,23 +56,33 @@ fn png_so_cabecalho(w: u32, h: u32) -> Vec<u8> {
 }
 
 #[test]
-fn imagem_tem_tamanho_do_template_e_borda_preta() {
+fn imagem_tem_tamanho_do_template_e_fundo_groselha() {
     let d = desenhar("Lista", &carta("Causa 3 de dano."), &png_solido(300, 420)).unwrap();
     assert_eq!(d.imagem.dimensions(), (1600, 950));
-    assert_eq!(d.imagem.get_pixel(10, 10).0, [0, 0, 0]);
+    // Degradê começa no Groselha Original #DA094B.
+    let [r, g, b] = d.imagem.get_pixel(10, 0).0;
+    assert!(r.abs_diff(0xDA) <= 2 && g.abs_diff(0x09) <= 2 && b.abs_diff(0x4B) <= 2);
+    let [r2, ..] = d.imagem.get_pixel(10, 949).0;
+    assert!(r2 < r, "fundo escurece para baixo");
     assert!(d.avisos.is_empty());
 }
 
 #[test]
 fn centro_da_area_da_carta_nao_e_preto() {
     let d = desenhar("Lista", &carta("x"), &png_solido(300, 420)).unwrap();
-    assert_ne!(d.imagem.get_pixel(66 + 253, 118 + 365).0, [0, 0, 0]);
+    let c = d.imagem.get_pixel(60 + 280, 112 + 375).0;
+    assert!(c[0] > 190 && c[1] < 40 && c[2] < 40, "{c:?}");
 }
 
 #[test]
 fn canto_da_carta_fica_arredondado() {
+    // 506x730 vira 520x750 na caixa (60,112,560,750): canto em (80,112).
     let d = desenhar("Lista", &carta("x"), &png_solido(506, 730)).unwrap();
-    assert_eq!(d.imagem.get_pixel(66, 118).0, [0, 0, 0]);
+    assert_eq!(d.imagem.get_pixel(80, 112).0, d.imagem.get_pixel(50, 112).0);
+    assert_ne!(
+        d.imagem.get_pixel(80 + 260, 112 + 375).0,
+        d.imagem.get_pixel(50, 112).0
+    );
 }
 
 #[test]
@@ -173,9 +183,11 @@ fn png_com_cantos(w: u32, h: u32, lado: u32, canto: Rgb<u8>) -> Vec<u8> {
     buf
 }
 
-// Arte 488x680 vira 506x705 centrada na caixa (66,118)-(572,848): offset y = 12.
-const CAIXA_X: u32 = 66;
-const ARTE_Y: u32 = 118 + 12;
+// Arte 488x680 vira 538x750 centrada na caixa (60,112,560,750): offset x = 11.
+const CAIXA_X: u32 = 60 + 11;
+const ARTE_Y: u32 = 112;
+const ARTE_W: u32 = 538;
+const ARTE_H: u32 = 750;
 
 #[test]
 fn cantos_brancos_viram_pretos_e_centro_continua() {
@@ -185,12 +197,12 @@ fn cantos_brancos_viram_pretos_e_centro_continua() {
         &png_com_cantos(488, 680, 30, Rgb([255, 255, 255])),
     )
     .unwrap();
-    let (cx, cy) = (CAIXA_X + 506 / 2, ARTE_Y + 705 / 2);
+    let (cx, cy) = (CAIXA_X + ARTE_W / 2, ARTE_Y + ARTE_H / 2);
     for (x, y) in [
         (CAIXA_X + 15, ARTE_Y + 15),
-        (CAIXA_X + 506 - 16, ARTE_Y + 15),
-        (CAIXA_X + 15, ARTE_Y + 705 - 16),
-        (CAIXA_X + 506 - 16, ARTE_Y + 705 - 16),
+        (CAIXA_X + ARTE_W - 16, ARTE_Y + 15),
+        (CAIXA_X + 15, ARTE_Y + ARTE_H - 16),
+        (CAIXA_X + ARTE_W - 16, ARTE_Y + ARTE_H - 16),
     ] {
         assert_eq!(d.imagem.get_pixel(x, y).0, [0, 0, 0], "canto {x},{y}");
     }

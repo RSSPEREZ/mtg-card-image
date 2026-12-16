@@ -12,28 +12,76 @@ use crate::scryfall::Carta;
 pub const LARGURA: u32 = 1600;
 pub const ALTURA: u32 = 950;
 
-const CAIXA_X: u32 = 66;
-const CAIXA_Y: u32 = 118;
-const CAIXA_W: u32 = 506;
-const CAIXA_H: u32 = 730;
+const CAIXA_X: u32 = 60;
+const CAIXA_Y: u32 = 112;
+const CAIXA_W: u32 = 560;
+const CAIXA_H: u32 = 750;
 const MAX_LADO_ARTE: u32 = 4096;
 const MAX_ALLOC_ARTE: u64 = 64 * 1024 * 1024;
 
-const COL_ESQ_X: f32 = 736.0;
-const COL_ESQ_W: f32 = 360.0;
-const COL_DIR_X: f32 = 1138.0;
-const COL_DIR_W: f32 = 400.0;
-const LINHA1_Y: f32 = 250.0;
-const LINHA2_Y: f32 = 375.0;
-const FOLGA_TIPO: f32 = 40.0;
-const LIMITE_Y: f32 = 880.0;
-const PX_CORPO_MAX: u32 = 17;
-const PX_CORPO_MIN: u32 = 12;
+const PAINEL_X: f32 = 690.0;
+const PAINEL_W: f32 = 850.0;
+const COL_ESQ_X: f32 = PAINEL_X;
+const COL_ESQ_W: f32 = 550.0;
+const COL_DIR_X: f32 = 1270.0;
+const COL_DIR_W: f32 = 270.0;
+const NOME_Y: f32 = 118.0;
+const LINHA1_Y: f32 = 236.0;
+const LINHA2_Y: f32 = 350.0;
+const FOLGA_TIPO: f32 = 36.0;
+const LIMITE_Y: f32 = 862.0;
+/// Texto curto cresce até aqui para ocupar o painel; o nome (58 px) continua maior.
+const PX_CORPO_MAX: u32 = 52;
+/// Teto dos rótulos e de TIPO/CUSTO/P/T, que não crescem com o texto.
+const PX_CAB_MAX: f32 = 36.0;
+const PX_CORPO_MIN: u32 = 22;
 const ENTRELINHA: f32 = 1.35;
 
-const BRANCO: Rgb<u8> = Rgb([255, 255, 255]);
-const CLARO: Rgb<u8> = Rgb([0xE6, 0xE6, 0xE6]);
-const CINZA: Rgb<u8> = Rgb([0x8A, 0x8A, 0x8A]);
+const GROSELHA: Rgb<u8> = Rgb([0xDA, 0x09, 0x4B]);
+const FAISCA: Rgb<u8> = Rgb([0xED, 0xBA, 0x00]);
+const BRANCO: Rgb<u8> = Rgb([0xFE, 0xFE, 0xFE]);
+
+/// Cores da imagem (Groselha Crew).
+struct Tema {
+    fundo_topo: Rgb<u8>,
+    fundo_base: Rgb<u8>,
+    texto: Rgb<u8>,
+    rotulo: Rgb<u8>,
+    rodape: Rgb<u8>,
+}
+
+fn tema() -> Tema {
+    Tema {
+        fundo_topo: GROSELHA,
+        fundo_base: Rgb([0x7A, 0x06, 0x31]),
+        texto: BRANCO,
+        rotulo: BRANCO,
+        rodape: BRANCO,
+    }
+}
+
+fn retangulo(img: &mut RgbImage, x: u32, y: u32, w: u32, h: u32, cor: Rgb<u8>) {
+    for yy in y..(y + h).min(img.height()) {
+        for xx in x..(x + w).min(img.width()) {
+            img.put_pixel(xx, yy, cor);
+        }
+    }
+}
+
+fn degrade_vertical(img: &mut RgbImage, de: Rgb<u8>, ate: Rgb<u8>) {
+    let h = img.height();
+    for y in 0..h {
+        let t = y as f32 / (h - 1) as f32;
+        let mut c = [0u8; 3];
+        for i in 0..3 {
+            c[i] =
+                (f32::from(de.0[i]) + (f32::from(ate.0[i]) - f32::from(de.0[i])) * t).round() as u8;
+        }
+        for x in 0..img.width() {
+            img.put_pixel(x, y, Rgb(c));
+        }
+    }
+}
 
 const LEGAL: &str = "Conteúdo de fã não oficial, permitido pela Fan Content Policy. Não aprovado/endossado pela Wizards. Partes dos materiais usados são propriedade da Wizards of the Coast. ©Wizards of the Coast LLC.";
 const CREDITO: &str = "Imagens e dados: Scryfall";
@@ -288,7 +336,11 @@ fn desenhar_carta(canvas: &mut RgbImage, arte: &RgbImage) {
 struct Corpo {
     px: f32,
     altura_linha: f32,
+    px_cab: f32,
+    altura_cab: f32,
+    topo_pt: f32,
     y2: f32,
+    topo_texto: f32,
     tipo: Vec<String>,
     custo: Vec<String>,
     texto: Vec<String>,
@@ -296,10 +348,12 @@ struct Corpo {
 }
 
 fn disposicao(f: &Fontes, carta: &Carta, px: u32) -> Corpo {
-    let px = px as f32;
+    let px_texto = px as f32;
+    let px = px_texto.min(PX_CAB_MAX);
     let altura_linha = px * ENTRELINHA;
     let esq = COL_ESQ_W - 6.0;
     let dir = COL_DIR_W - 6.0;
+    let larg_texto = PAINEL_W - 6.0;
     let tipo = quebrar(&format!("TIPO: {}", carta.tipo), &f.regular, px, esq);
     let custo_valor = if carta.custo.is_empty() {
         "—"
@@ -307,17 +361,28 @@ fn disposicao(f: &Fontes, carta: &Carta, px: u32) -> Corpo {
         &carta.custo
     };
     let custo = quebrar(&format!("CUSTO: {custo_valor}"), &f.regular, px, dir);
-    let y2 = LINHA2_Y.max(LINHA1_Y + tipo.len() as f32 * altura_linha + FOLGA_TIPO);
-    let texto = quebrar(&format!("TEXTO:\n{}", carta.texto), &f.regular, px, esq);
+    let topo_pt = LINHA1_Y + (custo.len() as f32 + 0.5) * altura_linha;
     let pt = carta
         .pt
         .as_ref()
         .map(|v| quebrar(&format!("P/T: {v}"), &f.regular, px, dir))
         .unwrap_or_default();
+    let fim_dir = if pt.is_empty() {
+        LINHA1_Y + custo.len() as f32 * altura_linha
+    } else {
+        topo_pt + pt.len() as f32 * altura_linha
+    };
+    let fim_esq = LINHA1_Y + tipo.len() as f32 * altura_linha;
+    let y2 = LINHA2_Y.max(fim_esq.max(fim_dir) + FOLGA_TIPO);
+    let texto = quebrar(&carta.texto, &f.regular, px_texto, larg_texto);
     Corpo {
-        px,
-        altura_linha,
+        px: px_texto,
+        altura_linha: px_texto * ENTRELINHA,
+        px_cab: px,
+        altura_cab: altura_linha,
+        topo_pt,
         y2,
+        topo_texto: y2 + altura_linha,
         tipo,
         custo,
         texto,
@@ -325,25 +390,28 @@ fn disposicao(f: &Fontes, carta: &Carta, px: u32) -> Corpo {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn bloco(
     img: &mut RgbImage,
     f: &Fontes,
-    c: &Corpo,
+    px: f32,
+    altura: f32,
     x: f32,
     topo: f32,
     rotulo: &str,
     linhas: &[String],
+    t: &Tema,
 ) {
-    let ascent = f.regular.as_scaled(PxScale::from(c.px)).ascent();
+    let ascent = f.regular.as_scaled(PxScale::from(px)).ascent();
     for (i, linha) in linhas.iter().enumerate() {
-        let base = topo + ascent + i as f32 * c.altura_linha;
+        let base = topo + ascent + i as f32 * altura;
         match linha.strip_prefix(rotulo) {
             Some(resto) if i == 0 => {
-                let w = texto_em(img, &f.semibold, c.px, x, base, rotulo, CLARO);
-                texto_em(img, &f.regular, c.px, x + w, base, resto, CLARO);
+                let w = texto_em(img, &f.semibold, px, x, base, rotulo, t.rotulo);
+                texto_em(img, &f.regular, px, x + w, base, resto, t.texto);
             }
             _ => {
-                texto_em(img, &f.regular, c.px, x, base, linha, CLARO);
+                texto_em(img, &f.regular, px, x, base, linha, t.texto);
             }
         }
     }
@@ -352,80 +420,99 @@ fn bloco(
 /// Desenha a imagem final de uma carta. O título vem de fora (um por lista).
 pub fn desenhar(titulo: &str, carta: &Carta, arte: &[u8]) -> Result<Desenho, ErroRender> {
     let f = fontes()?;
+    let t = tema();
     let arte = decodificar(arte)?;
     let mut avisos = Vec::new();
-    let mut img = RgbImage::from_pixel(LARGURA, ALTURA, Rgb([0, 0, 0]));
+    let mut img = RgbImage::from_pixel(LARGURA, ALTURA, t.fundo_topo);
+    degrade_vertical(&mut img, t.fundo_topo, t.fundo_base);
 
-    let (px, t) = ajustar(&f.semibold, 30, 18, 1500.0, titulo);
-    centralizado(&mut img, &f.semibold, px, 800.0, 72.0, &t, BRANCO);
-
-    desenhar_carta(&mut img, &arte);
-
-    let (px, nome) = ajustar(&f.semibold, 32, 18, 760.0, &carta.nome);
-    let asc = f.semibold.as_scaled(PxScale::from(px)).ascent();
+    // Tópico centralizado com filete Amarelo Faísca.
+    let (px, tit) = ajustar(&f.semibold, 46, 24, 1480.0, titulo);
+    let asc_t = f.semibold.as_scaled(PxScale::from(px)).ascent();
     centralizado(
         &mut img,
         &f.semibold,
         px,
-        1100.0,
-        140.0 + asc,
-        &nome,
-        BRANCO,
+        800.0,
+        28.0 + asc_t,
+        &tit,
+        t.texto,
     );
+    retangulo(&mut img, 740, 86, 120, 5, FAISCA);
+
+    desenhar_carta(&mut img, &arte);
+
+    let (px, nome) = ajustar(&f.semibold, 58, 30, PAINEL_W, &carta.nome);
+    let asc = f.semibold.as_scaled(PxScale::from(px)).ascent();
+    texto_em(
+        &mut img,
+        &f.semibold,
+        px,
+        PAINEL_X,
+        NOME_Y + asc,
+        &nome,
+        t.texto,
+    );
+    retangulo(&mut img, PAINEL_X as u32, NOME_Y as u32 + 86, 96, 5, FAISCA);
 
     let mut corpo = disposicao(&f, carta, PX_CORPO_MAX);
     for px in (PX_CORPO_MIN..PX_CORPO_MAX).rev() {
-        let cabe = corpo.y2 + corpo.texto.len() as f32 * corpo.altura_linha <= LIMITE_Y;
+        let cabe = corpo.topo_texto + corpo.texto.len() as f32 * corpo.altura_linha <= LIMITE_Y;
         if cabe {
             break;
         }
         corpo = disposicao(&f, carta, px);
     }
-    let maximo = ((LIMITE_Y - corpo.y2) / corpo.altura_linha)
+    let maximo = ((LIMITE_Y - corpo.topo_texto) / corpo.altura_linha)
         .floor()
         .max(1.0) as usize;
     if corpo.texto.len() > maximo {
         corpo.texto.truncate(maximo);
         if let Some(ultima) = corpo.texto.last_mut() {
-            *ultima = cortar(&f.regular, corpo.px, ultima, COL_ESQ_W - 6.0);
+            *ultima = cortar(&f.regular, corpo.px, ultima, PAINEL_W - 6.0);
         }
         avisos.push(format!(
             "texto cortado: não coube em {PX_CORPO_MIN}px na área da carta"
         ));
     }
 
+    let c = &corpo;
+    let (pc, ac) = (c.px_cab, c.altura_cab);
     bloco(
-        &mut img,
-        &f,
-        &corpo,
-        COL_ESQ_X,
-        LINHA1_Y,
-        "TIPO:",
-        &corpo.tipo,
+        &mut img, &f, pc, ac, COL_ESQ_X, LINHA1_Y, "TIPO:", &c.tipo, &t,
+    );
+    bloco(
+        &mut img, &f, pc, ac, COL_DIR_X, LINHA1_Y, "CUSTO:", &c.custo, &t,
     );
     bloco(
         &mut img,
         &f,
-        &corpo,
-        COL_DIR_X,
-        LINHA1_Y,
-        "CUSTO:",
-        &corpo.custo,
-    );
-    bloco(
-        &mut img,
-        &f,
-        &corpo,
+        pc,
+        ac,
         COL_ESQ_X,
-        corpo.y2,
+        c.y2,
         "TEXTO:",
-        &corpo.texto,
+        &["TEXTO:".to_string()],
+        &t,
     );
-    bloco(&mut img, &f, &corpo, COL_DIR_X, corpo.y2, "P/T:", &corpo.pt);
+    bloco(
+        &mut img,
+        &f,
+        c.px,
+        c.altura_linha,
+        COL_ESQ_X,
+        c.topo_texto,
+        "\u{0}",
+        &c.texto,
+        &t,
+    );
+    bloco(
+        &mut img, &f, pc, ac, COL_DIR_X, c.topo_pt, "P/T:", &c.pt, &t,
+    );
 
-    let (px, legal) = ajustar(&f.regular, 11, 8, 1500.0, LEGAL);
-    centralizado(&mut img, &f.regular, px, 800.0, 925.0, &legal, CINZA);
-    centralizado(&mut img, &f.regular, 11.0, 800.0, 940.0, CREDITO, CINZA);
+    let (px, legal) = ajustar(&f.regular, 14, 10, 1500.0, LEGAL);
+    centralizado(&mut img, &f.regular, px, 800.0, 912.0, &legal, t.rodape);
+    centralizado(&mut img, &f.regular, 14.0, 800.0, 934.0, CREDITO, t.rodape);
 
     Ok(Desenho {
         imagem: img,
