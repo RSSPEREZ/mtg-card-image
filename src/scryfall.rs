@@ -172,12 +172,23 @@ fn validar_url(url: &str, host: &str) -> Result<(), ErroCarta> {
     }
 }
 
-/// Diretório de cache padrão: `$XDG_CACHE_HOME/mtg-card-image` ou `~/.cache/mtg-card-image`.
+/// Diretório de cache padrão: `$XDG_CACHE_HOME/mtg-card-image`, `~/.cache/mtg-card-image`
+/// ou, no Windows, `%LOCALAPPDATA%\mtg-card-image`.
 pub fn cache_padrao() -> Option<PathBuf> {
-    let base = match std::env::var_os("XDG_CACHE_HOME").filter(|v| !v.is_empty()) {
-        Some(x) => PathBuf::from(x),
-        None => PathBuf::from(std::env::var_os("HOME").filter(|v| !v.is_empty())?).join(".cache"),
+    let var = |n: &str| {
+        std::env::var_os(n)
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
     };
+    let base = var("XDG_CACHE_HOME")
+        .or_else(|| {
+            if cfg!(windows) {
+                var("LOCALAPPDATA")
+            } else {
+                None
+            }
+        })
+        .or_else(|| var("HOME").map(|h| h.join(".cache")))?;
     Some(base.join("mtg-card-image"))
 }
 
