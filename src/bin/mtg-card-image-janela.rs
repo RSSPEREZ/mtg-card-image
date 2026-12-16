@@ -13,7 +13,9 @@ use eframe::egui::{
 };
 use mtg_card_image::gerar::{self, ErroGerar, Evento, Resultado, Resumo};
 use mtg_card_image::lista;
-use mtg_card_image::painel::{pasta_destino, pode_gerar, resumo_lista};
+use mtg_card_image::painel::{
+    montar_lista, pasta_destino, pode_gerar, resumo_lista, TOPICOS_FIXOS,
+};
 use mtg_card_image::scryfall::{cache_padrao, Cliente, Config, TransporteUreq};
 
 const BG: Color32 = Color32::from_rgb(0x13, 0x13, 0x16);
@@ -30,7 +32,7 @@ const RED: Color32 = Color32::from_rgb(0xef, 0x6f, 0x6f);
 const GREEN: Color32 = Color32::from_rgb(0x6c, 0xc4, 0x8a);
 
 const MINIATURA_W: u32 = 360;
-const EXEMPLO: &str = "BASE:\nAltar of Dementia\nBrainstorm\n\nEXTRAS:\nLightning Bolt\n";
+const EXEMPLO: &str = "uma carta por linha\n4 Lightning Bolt\nFire // Ice";
 
 fn negrito() -> FontFamily {
     FontFamily::Name("negrito".into())
@@ -69,7 +71,8 @@ enum Estado {
 
 struct App {
     nome: String,
-    texto: String,
+    /// Um campo por tópico de `TOPICOS_FIXOS`.
+    campos: [String; 4],
     base: Option<PathBuf>,
     escolhendo_pasta: bool,
     substituir: bool,
@@ -157,7 +160,7 @@ impl App {
         };
         App {
             nome: String::new(),
-            texto: String::new(),
+            campos: Default::default(),
             base,
             escolhendo_pasta: false,
             substituir: false,
@@ -175,6 +178,10 @@ impl App {
         }
     }
 
+    fn texto(&self) -> String {
+        montar_lista(&self.campos)
+    }
+
     fn gerando(&self) -> bool {
         matches!(self.estado, Estado::Gerando(_))
     }
@@ -182,7 +189,7 @@ impl App {
     fn iniciar(&mut self, ctx: &egui::Context, sobrescrever: bool) {
         self.erro = None;
         self.ja_existe = None;
-        if !pode_gerar(&self.nome, &self.texto, self.gerando()) {
+        if !pode_gerar(&self.nome, &self.texto(), self.gerando()) {
             return;
         }
         let Some(base) = self.base.clone() else {
@@ -195,7 +202,7 @@ impl App {
                 return;
             }
         };
-        let lista = match lista::parse(&self.texto) {
+        let lista = match lista::parse(&self.texto()) {
             Ok(l) => l,
             Err(e) => {
                 self.erro = Some(e.to_string());
@@ -205,7 +212,7 @@ impl App {
         let alvos = match gerar::planejar(&lista, &destino, sobrescrever || self.substituir) {
             Ok(a) => a,
             Err(ErroGerar::JaExiste(_)) => {
-                self.ja_existe = Some((destino.clone(), self.texto.clone()));
+                self.ja_existe = Some((destino.clone(), self.texto()));
                 return;
             }
             Err(e) => {
@@ -372,20 +379,13 @@ impl App {
     }
 
     fn painel_lista(&mut self, ui: &mut egui::Ui, altura: f32) {
-        let resumo = resumo_lista(&self.texto);
+        let resumo = resumo_lista(&self.texto());
         painel(ui, |ui| {
             ui.horizontal(|ui| {
                 titulo(ui, "Lista");
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if link(ui, "Limpar").clicked() {
-                        self.texto.clear();
-                    }
-                    if link(ui, "Colar").clicked() {
-                        if let Ok(mut c) = arboard::Clipboard::new() {
-                            if let Ok(t) = c.get_text() {
-                                self.texto = t;
-                            }
-                        }
+                    if link(ui, "Limpar tudo").clicked() {
+                        self.campos.iter_mut().for_each(String::clear);
                     }
                 });
             });
@@ -421,13 +421,42 @@ impl App {
                 .id_salt("lista")
                 .max_height(altura)
                 .show(ui, |ui| {
-                    ui.add_sized(
-                        [ui.available_width(), altura.max(120.0)],
-                        egui::TextEdit::multiline(&mut self.texto)
-                            .font(FontId::monospace(14.0))
-                            .hint_text(RichText::new(EXEMPLO).color(MUTED).monospace())
-                            .desired_width(f32::INFINITY),
-                    );
+                    // 4 campos dividem a altura; cabeçalho + espaço ≈ 56 px cada.
+                    let h_campo = ((altura - 4.0 * 56.0) / 4.0).max(72.0);
+                    for (i, topico) in TOPICOS_FIXOS.iter().enumerate() {
+                        ui.horizontal(|ui| {
+                            ui.label(
+                                RichText::new(format!("{topico}:"))
+                                    .font(FontId::new(13.5, negrito()))
+                                    .color(FG),
+                            );
+                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                if link(ui, "Limpar").clicked() {
+                                    self.campos[i].clear();
+                                }
+                                if link(ui, "Colar").clicked() {
+                                    if let Ok(mut c) = arboard::Clipboard::new() {
+                                        if let Ok(t) = c.get_text() {
+                                            self.campos[i] = t;
+                                        }
+                                    }
+                                }
+                            });
+                        });
+                        ui.add_sized(
+                            [ui.available_width(), h_campo],
+                            egui::TextEdit::multiline(&mut self.campos[i])
+                                .id_salt(("campo", i))
+                                .font(FontId::monospace(14.0))
+                                .hint_text(
+                                    RichText::new(if i == 0 { EXEMPLO } else { "" })
+                                        .color(MUTED)
+                                        .monospace(),
+                                )
+                                .desired_width(f32::INFINITY),
+                        );
+                        ui.add_space(6.0);
+                    }
                 });
         });
     }
@@ -550,7 +579,8 @@ impl App {
                 ui.label(RichText::new(caminho).monospace());
             });
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let ok = self.base.is_some() && pode_gerar(&self.nome, &self.texto, self.gerando());
+                let ok =
+                    self.base.is_some() && pode_gerar(&self.nome, &self.texto(), self.gerando());
                 let botao = egui::Button::new(
                     RichText::new("Gerar imagens")
                         .font(FontId::new(16.0, negrito()))
@@ -717,7 +747,7 @@ impl eframe::App for App {
                             .color(MUTED),
                     );
                     let aviso_valido = match (&self.ja_existe, &destino_atual) {
-                        (Some((d, t)), Some(Ok(atual))) => d == atual && *t == self.texto,
+                        (Some((d, t)), Some(Ok(atual))) => d == atual && *t == self.texto(),
                         _ => false,
                     };
                     if aviso_valido {

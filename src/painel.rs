@@ -11,6 +11,25 @@ pub struct ResumoLista {
     pub erro: Option<String>,
 }
 
+/// Tópicos com campo próprio na janela, na ordem em que aparecem.
+pub const TOPICOS_FIXOS: [&str; 4] = ["BASE", "FLEX SLOTS", "SIDEBOARD", "MANABASE"];
+
+/// Junta os campos da janela numa lista com as linhas `TÓPICO:`; campo vazio é pulado.
+pub fn montar_lista(campos: &[String; 4]) -> String {
+    let mut texto = String::new();
+    for (topico, campo) in TOPICOS_FIXOS.iter().zip(campos) {
+        let campo = campo.trim_end();
+        if campo.trim().is_empty() {
+            continue;
+        }
+        texto.push_str(topico);
+        texto.push_str(":\n");
+        texto.push_str(campo);
+        texto.push_str("\n\n");
+    }
+    texto
+}
+
 pub fn resumo_lista(texto: &str) -> ResumoLista {
     if texto.trim().is_empty() {
         return ResumoLista::default();

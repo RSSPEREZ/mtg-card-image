@@ -4,7 +4,7 @@ CLI que lê uma lista de cartas de Magic em `.txt` e gera uma imagem JPG (1600x9
 
 ## Formato do .txt
 
-Uma linha terminada em `:` abre um tópico (`BASE:`, `FLEX SLOTS:`); as linhas seguintes são as cartas, uma por linha, e o tópico vira o título de cada imagem. Toda carta precisa estar sob um tópico, e todo tópico precisa de ao menos uma carta. `Sideboard` (com ou sem `:`) é um tópico comum. Linhas em branco são ignoradas, assim como comentários: uma linha que começa com `#` ou `//`, e o trecho final depois de ` #` (espaço antes do `#`). Um `//` no meio da linha faz parte do nome (`Fire // Ice`, carta dupla). O prefixo `SB:` é ignorado: `SB: 2 Pyroblast` é uma carta. Edições diferentes da mesma carta (`Bolt (LEA) 161` e `Bolt (2ED) 1`) geram imagens separadas. Quantidade na frente (`4 Lightning Bolt`) é aceita nas cartas; uma linha que começa com quantidade e termina em `:` é carta, não tópico. Repetida no mesmo tópico vira uma imagem; a mesma carta em tópicos diferentes gera uma imagem por tópico. Edição e número seguem o parser de `src/lista.rs`.
+Uma linha terminada em `:` abre um tópico (`BASE:`, `FLEX SLOTS:`); as linhas seguintes são as cartas, uma por linha, e o tópico vira o título de cada imagem. Cartas antes do primeiro tópico entram em `BASE`, então um arquivo só com nomes de cartas funciona. Todo tópico precisa de ao menos uma carta. `Sideboard` (com ou sem `:`) é um tópico comum. Linhas em branco são ignoradas, assim como comentários: uma linha que começa com `#` ou `//`, e o trecho final depois de ` #` (espaço antes do `#`). Um `//` no meio da linha faz parte do nome (`Fire // Ice`, carta dupla). O prefixo `SB:` é ignorado: `SB: 2 Pyroblast` é uma carta. Edições diferentes da mesma carta (`Bolt (LEA) 161` e `Bolt (2ED) 1`) geram imagens separadas. Quantidade na frente (`4 Lightning Bolt`) é aceita nas cartas; uma linha que começa com quantidade e termina em `:` é carta, não tópico. Repetida no mesmo tópico vira uma imagem; a mesma carta em tópicos diferentes gera uma imagem por tópico. Edição e número seguem o parser de `src/lista.rs`.
 
 ```
 BASE:
@@ -39,7 +39,7 @@ mtg-card-image <ARQUIVO.txt> [--saida DIR] [--sobrescrever] [--sem-cache]
 
 ## Janela
 
-Versão gráfica opcional: cole a lista, dê um nome (vira a pasta) e clique em Gerar imagens (Ctrl+Enter). O seletor de pasta usa `kdialog` ou `zenity`; abrir pasta/imagem usa `xdg-open`.
+Versão gráfica opcional: cole as cartas nos campos fixos (BASE, FLEX SLOTS, SIDEBOARD, MANABASE; campo vazio é pulado), dê um nome (vira a pasta) e clique em Gerar imagens (Ctrl+Enter). O seletor de pasta usa `kdialog` ou `zenity`; abrir pasta/imagem usa `xdg-open`.
 
 ```
 CC=$PWD/scripts/zig-cc-local cargo run --release --features janela --bin mtg-card-image-janela
