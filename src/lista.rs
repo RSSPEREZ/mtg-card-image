@@ -33,8 +33,6 @@ pub enum ErroLista {
     TextoGrande { veio: usize, limite: usize },
     #[error("linhas demais: {veio} (limite {limite})")]
     LinhasDemais { veio: usize, limite: usize },
-    #[error("carta antes de qualquer tópico: {linha} (linha {numero}); comece com uma linha como 'BASE:'")]
-    CartaAntesDeTopico { linha: String, numero: usize },
     #[error("tópico grande demais: {veio} caracteres (limite {limite})")]
     TopicoGrande { veio: usize, limite: usize },
     #[error("tópico vazio (linha {0})")]
@@ -161,6 +159,9 @@ fn texto_do_topico(l: &str) -> Option<&str> {
 }
 
 /// Interpreta o texto de uma lista de cartas.
+/// Tópico das cartas que vêm antes de qualquer linha `TÓPICO:`.
+pub const TOPICO_PADRAO: &str = "BASE";
+
 pub fn parse(texto: &str) -> Result<Lista, ErroLista> {
     if texto.len() > MAX_BYTES {
         return Err(ErroLista::TextoGrande {
@@ -213,11 +214,13 @@ pub fn parse(texto: &str) -> Result<Lista, ErroLista> {
         if l.is_empty() {
             continue;
         }
+        if topico.is_none() {
+            // Cartas antes de qualquer tópico entram em BASE.
+            topico = Some((TOPICO_PADRAO.to_string(), numero));
+            topicos += 1;
+        }
         let Some((nome_topico, _)) = &topico else {
-            return Err(ErroLista::CartaAntesDeTopico {
-                linha: linha.chars().take(MAX_TITULO).collect(),
-                numero,
-            });
+            unreachable!("tópico definido acima");
         };
         let (nome, set, num) = separar_set(l);
         if nome.chars().any(invisivel) {
@@ -427,16 +430,14 @@ mod testes {
     }
 
     #[test]
-    fn carta_antes_de_topico() {
-        let e = parse("// x\n4 Lightning Bolt\nA:\nBolt").unwrap_err();
+    fn carta_antes_de_topico_entra_em_base() {
+        let l = ok("// x\n4 Lightning Bolt\nA:\nBolt");
+        assert_eq!(topicos(&l), [("BASE", "Lightning Bolt"), ("A", "Bolt")]);
+        let l = ok("Lightning Bolt\nCounterspell\n");
         assert_eq!(
-            e.to_string(),
-            "carta antes de qualquer tópico: 4 Lightning Bolt (linha 2); comece com uma linha como 'BASE:'"
+            topicos(&l),
+            [("BASE", "Lightning Bolt"), ("BASE", "Counterspell")]
         );
-        assert!(matches!(
-            parse("Lightning Bolt").unwrap_err(),
-            ErroLista::CartaAntesDeTopico { numero: 1, .. }
-        ));
     }
 
     #[test]

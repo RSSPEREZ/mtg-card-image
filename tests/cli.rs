@@ -39,17 +39,13 @@ fn arquivo_inexistente_sai_com_2() {
 }
 
 #[test]
-fn carta_sem_topico_sai_com_2() {
+fn carta_sem_topico_nao_e_mais_erro_de_lista() {
     let t = Tmp::novo("carta");
     let f = t.0.join("l.txt");
-    fs::write(&f, "Lightning Bolt\n").unwrap();
+    // Nome inválido força falha antes da rede; o erro não pode ser de tópico.
+    fs::write(&f, "Lightning Bolt\n\u{202E}x\n").unwrap();
     let o = rodar(&[f.as_os_str()], &t);
-    assert_eq!(o.status.code(), Some(2));
-    assert!(
-        stderr(&o).contains("carta antes de qualquer tópico"),
-        "{}",
-        stderr(&o)
-    );
+    assert!(!stderr(&o).contains("tópico"), "{}", stderr(&o));
 }
 
 #[test]
