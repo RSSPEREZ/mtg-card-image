@@ -86,8 +86,10 @@ pub fn dir_downloads() -> Result<PathBuf, ErroGerar> {
     match std::env::var_os("XDG_DOWNLOAD_DIR").filter(|v| !v.is_empty()) {
         Some(d) => Ok(PathBuf::from(d)),
         None => {
-            let home = std::env::var_os("HOME")
-                .filter(|v| !v.is_empty())
+            // USERPROFILE é o equivalente de HOME no Windows.
+            let home = ["HOME", "USERPROFILE"]
+                .iter()
+                .find_map(|n| std::env::var_os(n).filter(|v| !v.is_empty()))
                 .ok_or_else(|| ErroGerar::Msg("HOME não definido; use --saida".to_string()))?;
             Ok(PathBuf::from(home).join("Downloads"))
         }

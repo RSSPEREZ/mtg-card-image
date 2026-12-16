@@ -1,5 +1,7 @@
 //! Janela (eframe/egui): cola uma lista e gera uma imagem por carta.
 #![forbid(unsafe_code)]
+// No Windows, sem isto abre um console preto junto com a janela.
+#![cfg_attr(windows, windows_subsystem = "windows")]
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -90,16 +92,27 @@ struct App {
 }
 
 fn abrir(caminho: &Path) -> Result<(), String> {
-    let mut filho = Command::new("xdg-open")
+    let programa = if cfg!(windows) {
+        "explorer"
+    } else {
+        "xdg-open"
+    };
+    let mut filho = Command::new(programa)
         .arg(caminho)
         .spawn()
-        .map_err(|e| format!("não consegui abrir {} (xdg-open: {e})", caminho.display()))?;
+        .map_err(|e| format!("não consegui abrir {} ({programa}: {e})", caminho.display()))?;
     std::thread::spawn(move || {
         let _ = filho.wait();
     });
     Ok(())
 }
 
+#[cfg(windows)]
+fn escolher_pasta(inicio: &Path) -> Result<Option<PathBuf>, String> {
+    Ok(rfd::FileDialog::new().set_directory(inicio).pick_folder())
+}
+
+#[cfg(not(windows))]
 fn escolher_pasta(inicio: &Path) -> Result<Option<PathBuf>, String> {
     let tentativas: [(&str, Vec<std::ffi::OsString>); 2] = [
         (
@@ -668,6 +681,8 @@ fn estilo(ctx: &egui::Context) {
     fontes.families.insert(negrito(), fam_negrito);
     ctx.set_fonts(fontes);
 
+    // Sempre escuro: no Windows o egui seguiria o tema claro do sistema.
+    ctx.set_theme(egui::Theme::Dark);
     ctx.style_mut(|s| {
         let v = &mut s.visuals;
         *v = egui::Visuals::dark();

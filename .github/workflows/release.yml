@@ -1,0 +1,89 @@
+name: release
+
+# Tag vX.Y.Z (igual à versão do Cargo.toml) gera a release com a CLI e a
+# janela para Linux e Windows, mais SHA256SUMS.txt.
+on:
+  push:
+    tags: ["v*"]
+
+permissions: {}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            alvo: linux
+            ext: ""
+          - os: windows-latest
+            alvo: windows
+            ext: ".exe"
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Toolchain
+        run: rustup toolchain install stable --profile minimal
+      - name: Tag igual à versão do Cargo.toml
+        shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          versao=$(cargo metadata --no-deps --format-version 1 --locked | python3 -c 'import json,sys; print(json.load(sys.stdin)["packages"][0]["version"])')
+          if [ "v$versao" != "$TAG" ]; then
+            echo "::error::tag $TAG não bate com a versão $versao do Cargo.toml"
+            exit 1
+          fi
+      - name: test
+        run: cargo test --locked --all-features
+      - name: build
+        run: cargo build --release --locked --features janela
+      - name: Empacotar
+        shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
+          ALVO: ${{ matrix.alvo }}
+          EXT: ${{ matrix.ext }}
+        run: |
+          mkdir dist
+          cp "target/release/mtg-card-image${EXT}" "dist/mtg-card-image-${TAG}-${ALVO}${EXT}"
+          cp "target/release/mtg-card-image-janela${EXT}" "dist/mtg-card-image-janela-${TAG}-${ALVO}${EXT}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bin-${{ matrix.alvo }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          pattern: bin-*
+          merge-multiple: true
+      - name: SHA256SUMS
+        run: |
+          cd dist
+          chmod +x mtg-card-image-*linux
+          sha256sum -- * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - name: Publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --title "$TAG" --generate-notes --verify-tag

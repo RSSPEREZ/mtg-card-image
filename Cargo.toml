@@ -1,6 +1,6 @@
 [package]
 name = "mtg-card-image"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "CLI que gera uma imagem por carta de Magic a partir de uma lista .txt"
 license = "MIT"
@@ -8,7 +8,7 @@ publish = false
 default-run = "mtg-card-image"
 
 [features]
-janela = ["dep:eframe", "dep:arboard"]
+janela = ["dep:eframe", "dep:arboard", "dep:rfd"]
 
 [[bin]]
 name = "mtg-card-image-janela"
@@ -27,6 +27,10 @@ serde_json = "1"
 thiserror = "2"
 ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "json"] }
 webpki-roots = "1"
+
+# Seletor de pasta nativo no Windows; no Linux a janela usa kdialog/zenity.
+[target.'cfg(windows)'.dependencies]
+rfd = { version = "0.15", optional = true, default-features = false }
 
 [dev-dependencies]
 proptest = "1"

@@ -1,0 +1,17 @@
+BASE:
+4 Goblin Lackey
+4 Goblin Matron
+4 Goblin Ringleader
+4 Goblin Warchief
+
+FLEX SLOTS:
+2 Siege-Gang Commander
+3 Gempalm Incinerator
+
+SIDEBOARD:
+4 Pyroblast
+3 Tormod's Crypt
+
+MANABASE:
+4 Rishadan Port
+4 Wooded Foothills
