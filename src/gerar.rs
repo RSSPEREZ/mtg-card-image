@@ -207,11 +207,20 @@ pub fn gerar<T: Transporte>(
                 });
                 continue;
             }
+            Err(_) if cancelar.load(Ordering::SeqCst) => {
+                cancelado = true;
+                break;
+            }
             Err(err) => return Err(format!("{}: {err}", e.nome).into()),
         };
-        let arte = cliente
-            .imagem(&carta)
-            .map_err(|err| format!("{}: {err}", e.nome))?;
+        let arte = match cliente.imagem(&carta) {
+            Ok(a) => a,
+            Err(_) if cancelar.load(Ordering::SeqCst) => {
+                cancelado = true;
+                break;
+            }
+            Err(err) => return Err(format!("{}: {err}", e.nome).into()),
+        };
         let desenho = render::desenhar(&e.topico, &carta, &arte)
             .map_err(|err| format!("{}: {err}", e.nome))?;
         let jpeg = codificar(&desenho.imagem)?;
