@@ -4,6 +4,7 @@ use std::cell::Cell;
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -18,9 +19,12 @@ pub const HOST_API: &str = "api.scryfall.com";
 pub const HOST_IMAGEM: &str = "cards.scryfall.io";
 pub const LIMITE_JSON: usize = 2 * 1024 * 1024;
 pub const LIMITE_IMAGEM: usize = 8 * 1024 * 1024;
-const TENTATIVAS: u32 = 3;
+const TENTATIVAS: u32 = 4;
 const MAX_LADO: u32 = 4096;
-const RETRY_AFTER_MAX: Duration = Duration::from_secs(10);
+/// O Scryfall pune excesso com `Retry-After: 60`; esperar menos só renova o 429.
+const RETRY_AFTER_MAX: Duration = Duration::from_secs(120);
+/// Fatia das esperas longas, para o cancelamento ser atendido logo.
+const FATIA_ESPERA: Duration = Duration::from_millis(200);
 
 #[derive(Debug, Clone)]
 pub struct Resposta {
@@ -50,6 +54,10 @@ pub enum ErroCarta {
     NaoEncontrada(String),
     #[error("resposta HTTP {status} de {url}")]
     Http { status: u16, url: String },
+    #[error("o Scryfall limitou as requisições (HTTP 429); espere alguns minutos e tente de novo")]
+    LimiteScryfall,
+    #[error("cancelado")]
+    Cancelado,
     #[error(transparent)]
     Rede(#[from] ErroRede),
     #[error("JSON inválido em {contexto}: {fonte}")]
@@ -175,7 +183,11 @@ pub fn cache_padrao() -> Option<PathBuf> {
 
 #[derive(Debug, Clone)]
 pub struct Config {
-    pub intervalo: Duration,
+    /// Intervalo mínimo entre chamadas a api.scryfall.com. Os endpoints usados
+    /// (`/cards/named` e `/cards/search`) aceitam no máximo 2 por segundo.
+    pub intervalo_api: Duration,
+    /// Intervalo mínimo entre downloads em cards.scryfall.io (sem limite publicado).
+    pub intervalo_imagem: Duration,
     pub espera_base: Duration,
     pub cache: Option<PathBuf>,
 }
@@ -183,8 +195,9 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
-            intervalo: Duration::from_millis(100),
-            espera_base: Duration::from_millis(500),
+            intervalo_api: Duration::from_millis(600),
+            intervalo_imagem: Duration::from_millis(100),
+            espera_base: Duration::from_secs(1),
             cache: cache_padrao(),
         }
     }
@@ -194,7 +207,8 @@ impl Config {
     /// Sem esperas e sem cache, para testes.
     pub fn sem_esperas() -> Self {
         Self {
-            intervalo: Duration::ZERO,
+            intervalo_api: Duration::ZERO,
+            intervalo_imagem: Duration::ZERO,
             espera_base: Duration::ZERO,
             cache: None,
         }
@@ -382,8 +396,10 @@ impl Dir {
 pub struct Cliente<T: Transporte> {
     transporte: T,
     config: Config,
-    ultima: Cell<Option<Instant>>,
+    ultima_api: Cell<Option<Instant>>,
+    ultima_imagem: Cell<Option<Instant>>,
     acertos: Cell<usize>,
+    cancelar: Option<Arc<AtomicBool>>,
 }
 
 impl<T: Transporte> Cliente<T> {
@@ -391,8 +407,36 @@ impl<T: Transporte> Cliente<T> {
         Self {
             transporte,
             config,
-            ultima: Cell::new(None),
+            ultima_api: Cell::new(None),
+            ultima_imagem: Cell::new(None),
             acertos: Cell::new(0),
+            cancelar: None,
+        }
+    }
+
+    /// Faz as esperas longas (429) pararem quando a flag for ligada.
+    pub fn com_cancelar(mut self, cancelar: Arc<AtomicBool>) -> Self {
+        self.cancelar = Some(cancelar);
+        self
+    }
+
+    fn cancelado(&self) -> bool {
+        self.cancelar
+            .as_ref()
+            .is_some_and(|c| c.load(Ordering::SeqCst))
+    }
+
+    fn esperar(&self, d: Duration) -> Result<(), ErroCarta> {
+        let fim = Instant::now() + d;
+        loop {
+            if self.cancelado() {
+                return Err(ErroCarta::Cancelado);
+            }
+            let falta = fim.saturating_duration_since(Instant::now());
+            if falta.is_zero() {
+                return Ok(());
+            }
+            std::thread::sleep(falta.min(FATIA_ESPERA));
         }
     }
 
@@ -400,20 +444,26 @@ impl<T: Transporte> Cliente<T> {
         self.acertos.get()
     }
 
-    fn respeitar_intervalo(&self) {
-        if let Some(t) = self.ultima.get() {
+    fn respeitar_intervalo(&self, host: &str) -> Result<(), ErroCarta> {
+        let (ultima, intervalo) = if host == HOST_API {
+            (&self.ultima_api, self.config.intervalo_api)
+        } else {
+            (&self.ultima_imagem, self.config.intervalo_imagem)
+        };
+        if let Some(t) = ultima.get() {
             let decorrido = t.elapsed();
-            if decorrido < self.config.intervalo {
-                std::thread::sleep(self.config.intervalo - decorrido);
+            if decorrido < intervalo {
+                self.esperar(intervalo - decorrido)?;
             }
         }
-        self.ultima.set(Some(Instant::now()));
+        ultima.set(Some(Instant::now()));
+        Ok(())
     }
 
     fn baixar(&self, url: &str, host: &str, limite: usize) -> Result<Vec<u8>, ErroCarta> {
         validar_url(url, host)?;
         for tentativa in 1..=TENTATIVAS {
-            self.respeitar_intervalo();
+            self.respeitar_intervalo(host)?;
             let r = self.transporte.get(url, limite)?;
             if r.corpo.len() > limite {
                 return Err(ErroRede::LimiteExcedido(limite).into());
@@ -423,11 +473,15 @@ impl<T: Transporte> Cliente<T> {
                 404 => return Err(ErroCarta::NaoEncontrada(url.to_string())),
                 429 | 500..=599 if tentativa < TENTATIVAS => {
                     let espera = match r.retry_after {
-                        Some(s) => Duration::from_secs(s).min(RETRY_AFTER_MAX),
+                        Some(s) if Duration::from_secs(s) > RETRY_AFTER_MAX => {
+                            return Err(ErroCarta::LimiteScryfall);
+                        }
+                        Some(s) => Duration::from_secs(s),
                         None => self.config.espera_base * 2u32.pow(tentativa - 1),
                     };
-                    std::thread::sleep(espera);
+                    self.esperar(espera)?;
                 }
+                429 => return Err(ErroCarta::LimiteScryfall),
                 status => {
                     return Err(ErroCarta::Http {
                         status,

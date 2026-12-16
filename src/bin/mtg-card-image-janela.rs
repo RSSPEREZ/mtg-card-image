@@ -231,7 +231,8 @@ impl App {
                     cache: cache_padrao(),
                     ..Config::default()
                 },
-            );
+            )
+            .com_cancelar(cancelar.clone());
             let res = gerar::gerar(&cliente, &lista, &alvos, &destino, &cancelar, |ev| {
                 let mini = match &ev {
                     Evento::Carta {

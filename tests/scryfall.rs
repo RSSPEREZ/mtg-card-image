@@ -24,6 +24,8 @@ type Roteiro = Vec<(u16, Vec<u8>)>;
 struct Falso {
     rotas: Rc<RefCell<Vec<(String, Roteiro)>>>,
     chamadas: Rc<RefCell<Vec<String>>>,
+    /// `Retry-After` devolvido em respostas 429.
+    retry_after: Option<u64>,
 }
 
 impl Falso {
@@ -64,7 +66,11 @@ impl Transporte for Falso {
                 return Ok(Resposta {
                     status,
                     corpo,
-                    retry_after: None,
+                    retry_after: if status == 429 {
+                        self.retry_after
+                    } else {
+                        None
+                    },
                 });
             }
         }
@@ -238,11 +244,78 @@ fn http_429_seguido_de_200_funciona() {
 }
 
 #[test]
-fn http_500_tres_vezes_e_erro() {
+fn http_500_em_todas_as_tentativas_e_erro() {
     let f = Falso::default().rota("/cards/named", vec![(500, b"boom".to_vec())]);
     let e = cliente(&f).carta(&entrada("Goblin Lackey")).unwrap_err();
     assert!(matches!(e, ErroCarta::Http { status: 500, .. }), "{e}");
-    assert_eq!(f.chamadas().len(), 3);
+    assert_eq!(f.chamadas().len(), 4);
+}
+
+#[test]
+fn http_429_persistente_vira_erro_de_limite() {
+    let f = Falso::default().rota("/cards/named", vec![(429, vec![])]);
+    let e = cliente(&f).carta(&entrada("Goblin Lackey")).unwrap_err();
+    assert!(matches!(e, ErroCarta::LimiteScryfall), "{e}");
+    assert_eq!(f.chamadas().len(), 4);
+}
+
+#[test]
+fn retry_after_acima_do_teto_desiste_sem_esperar() {
+    let f = Falso {
+        retry_after: Some(600),
+        ..Falso::default()
+    }
+    .rota("/cards/named", vec![(429, vec![])]);
+    let inicio = std::time::Instant::now();
+    let e = cliente(&f).carta(&entrada("Goblin Lackey")).unwrap_err();
+    assert!(matches!(e, ErroCarta::LimiteScryfall), "{e}");
+    assert_eq!(f.chamadas().len(), 1);
+    assert!(inicio.elapsed() < std::time::Duration::from_secs(1));
+}
+
+#[test]
+fn retry_after_e_respeitado_e_cancelavel() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Arc;
+    let f = Falso {
+        retry_after: Some(60),
+        ..Falso::default()
+    }
+    .rota("/cards/named", vec![(429, vec![])]);
+    let cancelar = Arc::new(AtomicBool::new(false));
+    let cli = Cliente::novo(f.clone(), Config::sem_esperas()).com_cancelar(cancelar.clone());
+    let c2 = cancelar.clone();
+    let t = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        c2.store(true, Ordering::SeqCst);
+    });
+    let inicio = std::time::Instant::now();
+    let e = cli.carta(&entrada("Goblin Lackey")).unwrap_err();
+    t.join().unwrap();
+    let passou = inicio.elapsed();
+    assert!(matches!(e, ErroCarta::Cancelado), "{e}");
+    assert!(
+        passou >= std::time::Duration::from_millis(300),
+        "{passou:?}"
+    );
+    assert!(passou < std::time::Duration::from_secs(2), "{passou:?}");
+    assert_eq!(f.chamadas().len(), 1);
+}
+
+#[test]
+fn intervalo_da_api_separa_chamadas_a_api() {
+    let f = falso_bolt();
+    let cfg = Config {
+        intervalo_api: std::time::Duration::from_millis(150),
+        ..Config::sem_esperas()
+    };
+    let inicio = std::time::Instant::now();
+    Cliente::novo(f.clone(), cfg)
+        .carta(&entrada("Lightning Bolt"))
+        .unwrap();
+    let n = f.contar("api.scryfall.com") as u32;
+    assert!(n >= 2);
+    assert!(inicio.elapsed() >= std::time::Duration::from_millis(150) * (n - 1));
 }
 
 #[test]
