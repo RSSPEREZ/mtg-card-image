@@ -2,7 +2,7 @@
 
 App desktop para **Linux e Windows**, com janela e linha de comando. Você cola as cartas de uma lista de
 Magic: The Gathering separadas por tópico (**BASE**, **FLEX SLOTS**, **SIDEBOARD**, **MANABASE**). Ele busca
-cada carta no [Scryfall](https://scryfall.com/docs/api) e gera **uma imagem JPG por carta** (1600×950) com o
+cada carta no [Scryfall](https://scryfall.com/docs/api) e gera **uma imagem JPG por carta** (1920×1080) com o
 tópico no topo, a arte da carta, o nome, o tipo, o custo, o texto (em português quando existe) e o P/T.
 
 ![Exemplo: imagem gerada para Siege-Gang Commander no tópico FLEX SLOTS](docs/exemplo-siege-gang.jpg)

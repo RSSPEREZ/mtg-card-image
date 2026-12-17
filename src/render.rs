@@ -1,4 +1,4 @@
-//! Desenho da imagem de cada carta no layout do template (1600x950).
+//! Desenho da imagem de cada carta no layout do template (1920x1080).
 
 use std::io::Cursor;
 
@@ -9,32 +9,32 @@ use thiserror::Error;
 
 use crate::scryfall::Carta;
 
-pub const LARGURA: u32 = 1600;
-pub const ALTURA: u32 = 950;
+pub const LARGURA: u32 = 1920;
+pub const ALTURA: u32 = 1080;
 
-const CAIXA_X: u32 = 60;
-const CAIXA_Y: u32 = 112;
-const CAIXA_W: u32 = 560;
-const CAIXA_H: u32 = 750;
+const CAIXA_X: u32 = 68;
+const CAIXA_Y: u32 = 127;
+const CAIXA_W: u32 = 636;
+const CAIXA_H: u32 = 853;
 const MAX_LADO_ARTE: u32 = 4096;
 const MAX_ALLOC_ARTE: u64 = 64 * 1024 * 1024;
 
-const PAINEL_X: f32 = 690.0;
-const PAINEL_W: f32 = 850.0;
+const PAINEL_X: f32 = 784.0;
+const PAINEL_W: f32 = 1068.0;
 const COL_ESQ_X: f32 = PAINEL_X;
-const COL_ESQ_W: f32 = 550.0;
-const COL_DIR_X: f32 = 1270.0;
-const COL_DIR_W: f32 = 270.0;
-const NOME_Y: f32 = 118.0;
-const LINHA1_Y: f32 = 236.0;
-const LINHA2_Y: f32 = 350.0;
-const FOLGA_TIPO: f32 = 36.0;
-const LIMITE_Y: f32 = 862.0;
-/// Texto curto cresce até aqui para ocupar o painel; o nome (58 px) continua maior.
-const PX_CORPO_MAX: u32 = 52;
+const COL_ESQ_W: f32 = 691.0;
+const COL_DIR_X: f32 = 1513.0;
+const COL_DIR_W: f32 = 339.0;
+const NOME_Y: f32 = 134.0;
+const LINHA1_Y: f32 = 268.0;
+const LINHA2_Y: f32 = 398.0;
+const FOLGA_TIPO: f32 = 41.0;
+const LIMITE_Y: f32 = 980.0;
+/// Texto curto cresce até aqui para ocupar o painel; o nome (66 px) continua maior.
+const PX_CORPO_MAX: u32 = 59;
 /// Teto dos rótulos e de TIPO/CUSTO/P/T, que não crescem com o texto.
-const PX_CAB_MAX: f32 = 36.0;
-const PX_CORPO_MIN: u32 = 22;
+const PX_CAB_MAX: f32 = 41.0;
+const PX_CORPO_MIN: u32 = 25;
 const ENTRELINHA: f32 = 1.35;
 
 const GROSELHA: Rgb<u8> = Rgb([0xDA, 0x09, 0x4B]);
@@ -427,22 +427,29 @@ pub fn desenhar(titulo: &str, carta: &Carta, arte: &[u8]) -> Result<Desenho, Err
     degrade_vertical(&mut img, t.fundo_topo, t.fundo_base);
 
     // Tópico centralizado com filete Amarelo Faísca.
-    let (px, tit) = ajustar(&f.semibold, 46, 24, 1480.0, titulo);
+    let centro = LARGURA as f32 / 2.0;
+    let (px, tit) = ajustar(
+        &f.semibold,
+        52,
+        27,
+        LARGURA as f32 - 2.0 * CAIXA_X as f32,
+        titulo,
+    );
     let asc_t = f.semibold.as_scaled(PxScale::from(px)).ascent();
     centralizado(
         &mut img,
         &f.semibold,
         px,
-        800.0,
-        28.0 + asc_t,
+        centro,
+        32.0 + asc_t,
         &tit,
         t.texto,
     );
-    retangulo(&mut img, 740, 86, 120, 5, FAISCA);
+    retangulo(&mut img, LARGURA / 2 - 68, 98, 136, 6, FAISCA);
 
     desenhar_carta(&mut img, &arte);
 
-    let (px, nome) = ajustar(&f.semibold, 58, 30, PAINEL_W, &carta.nome);
+    let (px, nome) = ajustar(&f.semibold, 66, 34, PAINEL_W, &carta.nome);
     let asc = f.semibold.as_scaled(PxScale::from(px)).ascent();
     texto_em(
         &mut img,
@@ -453,7 +460,14 @@ pub fn desenhar(titulo: &str, carta: &Carta, arte: &[u8]) -> Result<Desenho, Err
         &nome,
         t.texto,
     );
-    retangulo(&mut img, PAINEL_X as u32, NOME_Y as u32 + 86, 96, 5, FAISCA);
+    retangulo(
+        &mut img,
+        PAINEL_X as u32,
+        NOME_Y as u32 + 98,
+        109,
+        6,
+        FAISCA,
+    );
 
     let mut corpo = disposicao(&f, carta, PX_CORPO_MAX);
     for px in (PX_CORPO_MIN..PX_CORPO_MAX).rev() {
@@ -510,9 +524,11 @@ pub fn desenhar(titulo: &str, carta: &Carta, arte: &[u8]) -> Result<Desenho, Err
         &mut img, &f, pc, ac, COL_DIR_X, c.topo_pt, "P/T:", &c.pt, &t,
     );
 
-    let (px, legal) = ajustar(&f.regular, 14, 10, 1500.0, LEGAL);
-    centralizado(&mut img, &f.regular, px, 800.0, 912.0, &legal, t.rodape);
-    centralizado(&mut img, &f.regular, 14.0, 800.0, 934.0, CREDITO, t.rodape);
+    let (px, legal) = ajustar(&f.regular, 16, 11, 1706.0, LEGAL);
+    centralizado(&mut img, &f.regular, px, centro, 1037.0, &legal, t.rodape);
+    centralizado(
+        &mut img, &f.regular, 16.0, centro, 1062.0, CREDITO, t.rodape,
+    );
 
     Ok(Desenho {
         imagem: img,
