@@ -814,11 +814,20 @@ impl eframe::App for App {
 }
 
 fn main() -> eframe::Result<()> {
+    let mut viewport = egui::ViewportBuilder::default()
+        .with_title("MTG Card Image")
+        .with_app_id("mtg-card-image")
+        .with_inner_size([1200.0, 820.0])
+        .with_min_inner_size([900.0, 640.0]);
+    if let Some((rgba, width, height)) = mtg_card_image::icone::decodificar() {
+        viewport = viewport.with_icon(std::sync::Arc::new(egui::IconData {
+            rgba,
+            width,
+            height,
+        }));
+    }
     let opcoes = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_title("MTG Card Image")
-            .with_inner_size([1200.0, 820.0])
-            .with_min_inner_size([900.0, 640.0]),
+        viewport,
         ..Default::default()
     };
     eframe::run_native(
