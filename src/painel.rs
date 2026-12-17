@@ -14,20 +14,60 @@ pub struct ResumoLista {
 /// Tópicos com campo próprio na janela, na ordem em que aparecem.
 pub const TOPICOS_FIXOS: [&str; 4] = ["BASE", "FLEX SLOTS", "SIDEBOARD", "MANABASE"];
 
-/// Junta os campos da janela numa lista com as linhas `TÓPICO:`; campo vazio é pulado.
-pub fn montar_lista(campos: &[String; 4]) -> String {
+/// Nomes iniciais dos quatro tópicos.
+pub fn nomes_padrao() -> [String; 4] {
+    TOPICOS_FIXOS.map(String::from)
+}
+
+fn nome_limpo(nome: &str) -> &str {
+    nome.trim()
+        .trim_end_matches(|c: char| c == ':' || c.is_whitespace())
+}
+
+/// Junta os campos da janela numa lista com as linhas `NOME:`; campo vazio é pulado.
+pub fn montar_lista(nomes: &[String; 4], campos: &[String; 4]) -> String {
     let mut texto = String::new();
-    for (topico, campo) in TOPICOS_FIXOS.iter().zip(campos) {
+    for (nome, campo) in nomes.iter().zip(campos) {
         let campo = campo.trim_end();
         if campo.trim().is_empty() {
             continue;
         }
-        texto.push_str(topico);
+        texto.push_str(nome_limpo(nome));
         texto.push_str(":\n");
         texto.push_str(campo);
         texto.push_str("\n\n");
     }
     texto
+}
+
+/// Primeiro problema nos nomes dos campos que têm cartas; campo vazio é ignorado.
+pub fn validar_nomes(nomes: &[String; 4], campos: &[String; 4]) -> Option<String> {
+    for (i, (nome, campo)) in nomes.iter().zip(campos).enumerate() {
+        if campo.trim().is_empty() {
+            continue;
+        }
+        let nome = nome_limpo(nome);
+        if nome.is_empty() {
+            return Some(format!("dê um nome ao tópico {}", i + 1));
+        }
+        if nome.chars().count() > lista::MAX_TITULO {
+            return Some(format!(
+                "o nome do tópico {} passa de {} caracteres",
+                i + 1,
+                lista::MAX_TITULO
+            ));
+        }
+        let lido = lista::parse(&format!("{nome}:\nIsland\n"))
+            .ok()
+            .and_then(|l| l.cartas.first().map(|e| e.topico.clone()));
+        if lido.as_deref() != Some(nome) {
+            return Some(format!(
+                "o nome do tópico {} não é lido como tópico (evite número seguido de espaço, \" #\", \"//\" ou \"sb:\" no começo)",
+                i + 1
+            ));
+        }
+    }
+    None
 }
 
 pub fn resumo_lista(texto: &str) -> ResumoLista {

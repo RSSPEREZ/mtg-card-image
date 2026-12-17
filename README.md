@@ -1,7 +1,7 @@
 # mtg-card-image
 
 App desktop para **Linux e Windows**, com janela e linha de comando. Você cola as cartas de uma lista de
-Magic: The Gathering separadas por tópico (**BASE**, **FLEX SLOTS**, **SIDEBOARD**, **MANABASE**). Ele busca
+Magic: The Gathering separadas por tópico (sugestões: **BASE**, **FLEX SLOTS**, **SIDEBOARD**, **MANABASE**; o título de cada campo é editável). Ele busca
 cada carta no [Scryfall](https://scryfall.com/docs/api) e gera **uma imagem JPG por carta** (1920×1080) com o
 tópico no topo, a arte da carta, o nome, o tipo, o custo, o texto (em português quando existe) e o P/T.
 
@@ -64,7 +64,7 @@ Os executáveis ficam em `target/release/`: `mtg-card-image` (linha de comando) 
 ### Pela janela
 
 **1. Preencha.** Dê um **nome à lista** (obrigatório): ele vira o nome da pasta, mostrada logo abaixo do campo.
-Cole os nomes das cartas nos campos de cada tópico (**BASE**, **FLEX SLOTS**, **SIDEBOARD**, **MANABASE**),
+Cole os nomes das cartas nos campos de cada tópico (nomes sugeridos: **BASE**, **FLEX SLOTS**, **SIDEBOARD**, **MANABASE**; o título de cada campo é editável, o nome digitado vai no topo das imagens e não fica salvo),
 uma por linha. Não precisa digitar o tópico, e campo vazio é pulado. Cada campo tem os botões **Colar** e
 **Limpar**, e o contador mostra quantos tópicos e cartas a lista tem.
 
