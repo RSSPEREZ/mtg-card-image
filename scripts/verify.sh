@@ -48,8 +48,8 @@ while i + 4 <= len(d):
     tam = struct.unpack(">H", d[i + 2:i + 4])[0]
     if marcador in (0xC0, 0xC1, 0xC2):
         h, w = struct.unpack(">HH", d[i + 5:i + 9])
-        if (w, h) != (1600, 950):
-            sys.exit(f"{sys.argv[1]}: {w}x{h}, esperado 1600x950")
+        if (w, h) != (1920, 1080):
+            sys.exit(f"{sys.argv[1]}: {w}x{h}, esperado 1920x1080")
         print(sys.argv[1], f"{w}x{h}")
         sys.exit(0)
     i += 2 + tam
@@ -58,11 +58,11 @@ PY
 done
 
 recusa=$(mktemp -d)
-printf 'Lightning Bolt\n' > "$recusa/carta.txt"
+printf 'COMBO:\n' > "$recusa/carta.txt"
 set +e
 cargo run -q --release -- "$recusa/carta.txt" --saida "$recusa/saida" >/dev/null 2>&1
 codigo=$?
 set -e
-[ "$codigo" -eq 2 ] || { echo "E2E: lista sem tópico deveria sair com 2, saiu $codigo" >&2; exit 1; }
+[ "$codigo" -eq 2 ] || { echo "E2E: tópico sem carta deveria sair com 2, saiu $codigo" >&2; exit 1; }
 rm -rf "$recusa"
 echo "E2E ok: imagens em $tmp"

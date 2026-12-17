@@ -58,7 +58,7 @@ fn png_so_cabecalho(w: u32, h: u32) -> Vec<u8> {
 #[test]
 fn imagem_tem_tamanho_do_template_e_fundo_groselha() {
     let d = desenhar("Lista", &carta("Causa 3 de dano."), &png_solido(300, 420)).unwrap();
-    assert_eq!(d.imagem.dimensions(), (1600, 950));
+    assert_eq!(d.imagem.dimensions(), (1920, 1080));
     // Degradê começa no Groselha Original #DA094B.
     let [r, g, b] = d.imagem.get_pixel(10, 0).0;
     assert!(r.abs_diff(0xDA) <= 2 && g.abs_diff(0x09) <= 2 && b.abs_diff(0x4B) <= 2);
@@ -129,7 +129,7 @@ fn titulo_e_nome_gigantes_nao_estouram() {
     let mut c = carta("x");
     c.nome = "N".repeat(500);
     let d = desenhar(&"T".repeat(500), &c, &png_solido(100, 140)).unwrap();
-    assert_eq!(d.imagem.dimensions(), (1600, 950));
+    assert_eq!(d.imagem.dimensions(), (1920, 1080));
 }
 
 #[test]
@@ -183,11 +183,11 @@ fn png_com_cantos(w: u32, h: u32, lado: u32, canto: Rgb<u8>) -> Vec<u8> {
     buf
 }
 
-// Arte 488x680 vira 538x750 centrada na caixa (60,112,560,750): offset x = 11.
-const CAIXA_X: u32 = 60 + 11;
-const ARTE_Y: u32 = 112;
-const ARTE_W: u32 = 538;
-const ARTE_H: u32 = 750;
+// Arte 488x680 vira 612x853 centrada na caixa (68,127,636,853): offset x = 12.
+const CAIXA_X: u32 = 68 + 12;
+const ARTE_Y: u32 = 127;
+const ARTE_W: u32 = 612;
+const ARTE_H: u32 = 853;
 
 #[test]
 fn cantos_brancos_viram_pretos_e_centro_continua() {

@@ -16,7 +16,8 @@ use eframe::egui::{
 use mtg_card_image::gerar::{self, ErroGerar, Evento, Resultado, Resumo};
 use mtg_card_image::lista;
 use mtg_card_image::painel::{
-    montar_lista, pasta_destino, pode_gerar, resumo_lista, TOPICOS_FIXOS,
+    montar_lista, nomes_padrao, pasta_destino, pode_gerar, resumo_lista, validar_nomes,
+    TOPICOS_FIXOS,
 };
 use mtg_card_image::scryfall::{cache_padrao, Cliente, Config, TransporteUreq};
 
@@ -75,6 +76,8 @@ struct App {
     nome: String,
     /// Um campo por tópico de `TOPICOS_FIXOS`.
     campos: [String; 4],
+    /// Nome editável de cada campo (começa em `TOPICOS_FIXOS`).
+    nomes: [String; 4],
     base: Option<PathBuf>,
     escolhendo_pasta: bool,
     substituir: bool,
@@ -174,6 +177,7 @@ impl App {
         App {
             nome: String::new(),
             campos: Default::default(),
+            nomes: nomes_padrao(),
             base,
             escolhendo_pasta: false,
             substituir: false,
@@ -192,7 +196,15 @@ impl App {
     }
 
     fn texto(&self) -> String {
-        montar_lista(&self.campos)
+        montar_lista(&self.nomes, &self.campos)
+    }
+
+    fn erro_nomes(&self) -> Option<String> {
+        validar_nomes(&self.nomes, &self.campos)
+    }
+
+    fn pode_gerar(&self) -> bool {
+        self.erro_nomes().is_none() && pode_gerar(&self.nome, &self.texto(), self.gerando())
     }
 
     fn gerando(&self) -> bool {
@@ -202,7 +214,7 @@ impl App {
     fn iniciar(&mut self, ctx: &egui::Context, sobrescrever: bool) {
         self.erro = None;
         self.ja_existe = None;
-        if !pode_gerar(&self.nome, &self.texto(), self.gerando()) {
+        if !self.pode_gerar() {
             return;
         }
         let Some(base) = self.base.clone() else {
@@ -392,13 +404,15 @@ impl App {
     }
 
     fn painel_lista(&mut self, ui: &mut egui::Ui, altura: f32) {
-        let resumo = resumo_lista(&self.texto());
+        let mut resumo = resumo_lista(&self.texto());
+        resumo.erro = self.erro_nomes().or(resumo.erro);
         painel(ui, |ui| {
             ui.horizontal(|ui| {
                 titulo(ui, "Lista");
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if link(ui, "Limpar tudo").clicked() {
                         self.campos.iter_mut().for_each(String::clear);
+                        self.nomes = nomes_padrao();
                     }
                 });
             });
@@ -436,10 +450,18 @@ impl App {
                 .show(ui, |ui| {
                     // 4 campos dividem a altura; cabeçalho + espaço ≈ 56 px cada.
                     let h_campo = ((altura - 4.0 * 56.0) / 4.0).max(72.0);
-                    for (i, topico) in TOPICOS_FIXOS.iter().enumerate() {
+                    for i in 0..4 {
                         ui.horizontal(|ui| {
+                            ui.add(
+                                egui::TextEdit::singleline(&mut self.nomes[i])
+                                    .id_salt(("nome", i))
+                                    .font(FontId::new(13.5, negrito()))
+                                    .text_color(FG)
+                                    .hint_text(RichText::new(TOPICOS_FIXOS[i]).color(MUTED))
+                                    .desired_width(220.0),
+                            );
                             ui.label(
-                                RichText::new(format!("{topico}:"))
+                                RichText::new(":")
                                     .font(FontId::new(13.5, negrito()))
                                     .color(FG),
                             );
@@ -592,8 +614,7 @@ impl App {
                 ui.label(RichText::new(caminho).monospace());
             });
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let ok =
-                    self.base.is_some() && pode_gerar(&self.nome, &self.texto(), self.gerando());
+                let ok = self.base.is_some() && self.pode_gerar();
                 let botao = egui::Button::new(
                     RichText::new("Gerar imagens")
                         .font(FontId::new(16.0, negrito()))
