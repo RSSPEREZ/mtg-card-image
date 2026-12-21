@@ -19,7 +19,7 @@ required-features = ["janela"]
 [dependencies]
 arboard = { version = "3", optional = true, default-features = false }
 ab_glyph = { version = "0.2", features = ["std"] }
-eframe = { version = "0.33", optional = true, default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
+eframe = { version = "0.38", optional = true, default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
 clap = { version = "4", features = ["derive"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
